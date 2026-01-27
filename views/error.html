@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}エラー - PipWebAdmin{% endblock %}
+
+{% block content %}
+<div class="card shadow border-danger">
+    <div class="card-header bg-danger text-white">
+        <h4 class="mb-0">エラーが発生しました</h4>
+    </div>
+    <div class="card-body">
+        <div class="alert alert-danger">
+            <p><strong>エラー内容：</strong></p>
+            <p>{{ error }}</p>
+        </div>
+        
+        <div class="mt-4">
+            <h5>考えられる原因：</h5>
+            <ul>
+                <li>ネットワーク接続の問題</li>
+                <li>パッケージ名の誤り</li>
+                <li>依存関係の競合</li>
+                <li>権限の問題</li>
+                <li>タイムアウト</li>
+            </ul>
+        </div>
+        
+        <div class="mt-4">
+            <h5>対処方法：</h5>
+            <ul>
+                <li>エラーメッセージを確認し、問題を解決してください</li>
+                <li>ネットワーク接続を確認してください</li>
+                <li>パッケージ名が正しいか確認してください</li>
+                <li>必要に応じて、管理者に連絡してください</li>
+            </ul>
+        </div>
+        
+        <div class="d-grid gap-2 col-md-6 mx-auto mt-4">
+            <a href="/" class="btn btn-primary">パッケージ一覧に戻る</a>
+            <button onclick="window.history.back()" class="btn btn-secondary">前のページに戻る</button>
+        </div>
+    </div>
+</div>
+{% endblock %}

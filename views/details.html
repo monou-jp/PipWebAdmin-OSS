@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}{{ package_name }} の詳細 - PipWebAdmin{% endblock %}
+
+{% block content %}
+<div class="card shadow mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4 class="mb-0">{{ package_name }} の詳細情報</h4>
+        <a href="/" class="btn btn-light">パッケージ一覧に戻る</a>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-8">
+                <h5 class="border-bottom pb-2 mb-3">基本情報</h5>
+                <table class="table">
+                    <tbody>
+                        {% for key, value in details.items() %}
+                        <tr>
+                            <th style="width: 30%">{{ key }}</th>
+                            <td>{{ value }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card mb-3">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">操作</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            {% if is_installed %}
+                            <!-- Actions for installed packages -->
+                            <form method="post" action="/update/{{ package_name }}" class="mb-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button type="submit" class="btn btn-warning w-100">アップデート</button>
+                            </form>
+                            
+                            <form method="post" action="/uninstall/{{ package_name }}" 
+                                  onsubmit="return confirm('{{ package_name }} を削除してもよろしいですか？');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button type="submit" class="btn btn-danger w-100">削除</button>
+                            </form>
+                            {% else %}
+                            <!-- Actions for uninstalled packages -->
+                            <div class="alert alert-info mb-3">
+                                <strong>未インストールのパッケージ</strong>
+                                <p class="mb-0">このパッケージはまだインストールされていません。下記のバージョン一覧からインストールするバージョンを選択してください。</p>
+                            </div>
+                            
+                            <form method="post" action="/install" class="mb-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="package_name" value="{{ package_name }}">
+                                <button type="submit" class="btn btn-success w-100">最新バージョンをインストール</button>
+                            </form>
+                            
+                            <a href="/install" class="btn btn-secondary w-100">インストール画面に戻る</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                
+                {% if versions %}
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0">利用可能なバージョン</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="list-group">
+                            {% for version in versions %}
+                            {% if is_installed %}
+                            <!-- For installed packages, link to pre-fill the install form -->
+                            <a href="/install?package_name={{ package_name }}=={{ version }}" 
+                               class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                                {{ version }}
+                                {% if version == details.get('Version') %}
+                                <span class="badge bg-primary">インストール済</span>
+                                {% endif %}
+                            </a>
+                            {% else %}
+                            <!-- For uninstalled packages, create a form to directly install the version -->
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                {{ version }}
+                                <form method="post" action="/install" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="package_name" value="{{ package_name }}=={{ version }}">
+                                    <button type="submit" class="btn btn-sm btn-success">インストール</button>
+                                </form>
+                            </div>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

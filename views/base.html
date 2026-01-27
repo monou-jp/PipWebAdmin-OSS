@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="googlebot" content="noindex, nofollow">
+    <title>{% block title %}PipWebAdmin{% endblock %}</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+    
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">PipWebAdmin</a>
+            
+            {% if session.get('logged_in') %}
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/install">新規インストール</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/settings">設定</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/password_change">パスワード変更</a>
+                    </li>
+                </ul>
+                
+                <div class="navbar-text me-2">
+                    ユーザー: {{ session.get('username') }}
+                </div>
+                
+                <a href="/logout" class="btn btn-outline-light">ログアウト</a>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+    
+    {% if is_demo_mode %}
+    <div class="container mb-4">
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <h4 class="alert-heading">デモモード</h4>
+            <p>現在、システムはデモモードで動作しています。このモードでは、実際の操作は行われません。</p>
+            <p class="mb-0">デモモードでは、パッケージのインストール、アンインストール、アップデートなどの操作は実行されず、表示されるデータはサンプルデータです。</p>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    </div>
+    {% endif %}
+    
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+    
+    <footer class="mt-5 py-3 bg-light text-center">
+        <div class="container">
+            <p class="mb-0">PipWebAdmin &copy; 2026 門王 (monou.jp)</p>
+        </div>
+    </footer>
+    
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Custom JavaScript -->
+    <script src="/static/js/script.js"></script>
+    
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}パッケージのインストール - PipWebAdmin{% endblock %}
+
+{% block head %}
+<!-- jQuery UI for autocomplete -->
+<link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
+{% endblock %}
+
+{% block content %}
+<div class="card shadow mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4 class="mb-0">新規パッケージのインストール</h4>
+        <a href="/" class="btn btn-light">パッケージ一覧に戻る</a>
+    </div>
+    <div class="card-body">
+        <form method="post" action="/install">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            
+            <div class="mb-4">
+                <label for="package_name" class="form-label">パッケージ名</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="package_name" name="package_name" 
+                           placeholder="例: requests, numpy, pandas==1.5.3" required
+                           autocomplete="off" value="{{ package_name }}">
+                    <button type="submit" class="btn btn-primary">インストール</button>
+                    <button type="button" id="view_details_btn" class="btn btn-info">パッケージ詳細</button>
+                </div>
+                <div class="form-text">
+                    パッケージ名を入力すると、候補が表示されます。バージョンを指定する場合は「==」を使用してください（例: requests==2.31.0）
+                </div>
+            </div>
+        </form>
+        
+        <div class="alert alert-info">
+            <h5>インストール方法</h5>
+            <ol>
+                <li>パッケージ名を入力します（入力中に候補が表示されます）</li>
+                <li>特定のバージョンをインストールする場合は、パッケージ名の後に「==」と希望するバージョンを入力します</li>
+                <li>「インストール」ボタンをクリックします</li>
+            </ol>
+            <p>インストール処理には数分かかる場合があります。処理中はページを閉じないでください。</p>
+        </div>
+        
+        <div class="alert alert-warning">
+            <h5>注意事項</h5>
+            <ul>
+                <li>パッケージによっては、依存関係のあるパッケージも一緒にインストールされます</li>
+                <li>インストールに失敗した場合は、エラーメッセージが表示されます</li>
+                <li>既にインストールされているパッケージをインストールすると、同じバージョンの場合は何も変更されません</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- jQuery and jQuery UI for autocomplete -->
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+<script>
+$(function() {
+    // Get packages from a hidden input or data attribute
+    var packagesStr = '{{ packages|join(",") }}';
+    var packages = packagesStr ? packagesStr.split(',') : [];
+    
+    $("#package_name").autocomplete({
+        source: function(request, response) {
+            var term = request.term.toLowerCase();
+            
+            // First find exact matches
+            var exactMatches = packages.filter(function(pkg) {
+                return pkg.toLowerCase() === term;
+            });
+            
+            // Then find packages that start with the term
+            var startsWithMatches = packages.filter(function(pkg) {
+                return pkg.toLowerCase().indexOf(term) === 0 && !exactMatches.includes(pkg);
+            });
+            
+            // Then find packages that contain the term
+            var containsMatches = packages.filter(function(pkg) {
+                return pkg.toLowerCase().indexOf(term) !== -1 && 
+                       !exactMatches.includes(pkg) && 
+                       !startsWithMatches.includes(pkg);
+            });
+            
+            // Combine results with priority order
+            var results = exactMatches.concat(startsWithMatches).concat(containsMatches).slice(0, 30); // Limit to 30 results
+            
+            response(results);
+        },
+        minLength: 2,
+        select: function(event, ui) {
+            $("#package_name").val(ui.item.value);
+            return false;
+        }
+    });
+    
+    // Handle View Details button click
+    $("#view_details_btn").click(function() {
+        var packageName = $("#package_name").val().trim();
+        if (packageName) {
+            // Extract base package name (remove version specifier if present)
+            var basePackageName = packageName.split('==')[0].trim();
+            // Redirect to package details page
+            window.location.href = "/package_details?package_name=" + encodeURIComponent(basePackageName);
+        } else {
+            alert("パッケージ名を入力してください。");
+        }
+    });
+});
+</script>
+{% endblock %}

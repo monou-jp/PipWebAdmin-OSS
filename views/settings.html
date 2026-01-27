@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}設定 - PipWebAdmin{% endblock %}
+
+{% block content %}
+<div class="card shadow mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4 class="mb-0">アプリケーション設定</h4>
+        <a href="/" class="btn btn-light">パッケージ一覧に戻る</a>
+    </div>
+    <div class="card-body">
+        <form method="post" action="/settings">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            
+            <div class="mb-4">
+                <h5 class="border-bottom pb-2 mb-3">pip コマンド設定</h5>
+                
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="use_user_flag" name="use_user_flag" 
+                           {% if use_user_flag %}checked{% endif %}>
+                    <label class="form-check-label" for="use_user_flag">
+                        <code>--user</code> フラグを使用する
+                    </label>
+                </div>
+                <div class="form-text">
+                    有効にすると、pip コマンドに <code>--user</code> フラグが追加され、ユーザーのホームディレクトリにパッケージがインストールされます。
+                    無効にすると、システム全体にパッケージがインストールされます（管理者権限が必要な場合があります）。
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <h5 class="border-bottom pb-2 mb-3">キャッシュ管理</h5>
+                
+                <div class="card mb-3">
+                    <div class="card-header bg-info text-white">
+                        <h6 class="mb-0">PyPI パッケージリストキャッシュ</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row align-items-center mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex align-items-center">
+                                    <span class="me-2">状態:</span>
+                                    {% if cache_info.pypi.exists %}
+                                        {% if cache_info.pypi.is_valid %}
+                                            <span class="badge bg-success">有効</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">期限切れ</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="badge bg-danger">未作成</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex align-items-center">
+                                    <span class="me-2">最終更新:</span>
+                                    {% if cache_info.pypi.exists %}
+                                        <span>{{ cache_info.pypi.age_hours }}時間前</span>
+                                    {% else %}
+                                        <span>なし</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <form method="post" action="/update_cache">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="cache_type" value="pypi">
+                                    <button type="submit" class="btn btn-warning btn-sm">更新</button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="form-text">
+                            PyPI パッケージリストのキャッシュを手動で更新します。通常は{{ cache_expiry_hours }}時間ごとに自動的に更新されます。
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card mb-3">
+                    <div class="card-header bg-info text-white">
+                        <h6 class="mb-0">パッケージバージョンキャッシュ</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row align-items-center mb-3">
+                            <div class="col-md-4">
+                                <div class="d-flex align-items-center">
+                                    <span class="me-2">状態:</span>
+                                    {% if cache_info.versions.exists %}
+                                        {% if cache_info.versions.is_valid %}
+                                            <span class="badge bg-success">有効</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">期限切れ</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="badge bg-danger">未作成</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="d-flex align-items-center">
+                                    <span class="me-2">最終更新:</span>
+                                    {% if cache_info.versions.exists %}
+                                        <span>{{ cache_info.versions.age_hours }}時間前</span>
+                                        <span class="ms-2">({{ cache_info.versions.count }}パッケージ)</span>
+                                    {% else %}
+                                        <span>なし</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <form method="post" action="/update_cache">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="cache_type" value="versions">
+                                    <button type="submit" class="btn btn-warning btn-sm">クリア</button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="form-text">
+                            パッケージバージョン情報のキャッシュを管理します。クリアすると次回アクセス時に再構築されます。
+                            各パッケージのバージョン情報は{{ cache_expiry_hours }}時間有効です。
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="d-grid gap-2 col-md-6 mx-auto mt-3">
+                    <form method="post" action="/update_cache">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="cache_type" value="all">
+                        <button type="submit" class="btn btn-danger">すべてのキャッシュを更新</button>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <h5 class="border-bottom pb-2 mb-3">デモモード状態</h5>
+                
+                <div class="alert {% if demo_mode %}alert-warning{% else %}alert-success{% endif %}">
+                    <div class="d-flex align-items-center">
+                        <div class="me-3">
+                            <strong>現在の状態：</strong>
+                            {% if demo_mode %}
+                                <span class="badge bg-warning">デモモード有効</span>
+                            {% else %}
+                                <span class="badge bg-success">通常モード</span>
+                            {% endif %}
+                        </div>
+                        <div class="form-text">
+                            {% if demo_mode %}
+                                デモモードでは、実際のpip操作は実行されず、ダミーデータが表示されます。
+                            {% else %}
+                                通常モードでは、実際のpip操作が実行されます。
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-2">
+                    <p class="small text-muted">
+                        デモモードを切り替えるには、アプリケーションのルートディレクトリに <code>demo.flag</code> ファイルを作成または削除してください。
+                        <br>
+                        ファイルが存在する場合はデモモード、存在しない場合は通常モードで動作します。
+                    </p>
+                </div>
+            </div>
+            
+            <div class="d-grid gap-2 col-md-6 mx-auto">
+                <button type="submit" class="btn btn-primary">設定を保存</button>
+            </div>
+        </form>
+        
+        <div class="alert alert-info mt-4">
+            <h5>設定について</h5>
+            <ul>
+                <li><strong>--user フラグ：</strong> ユーザーのホームディレクトリにパッケージをインストールします。管理者権限が不要で、他のユーザーに影響を与えません。</li>
+                <li><strong>PyPI キャッシュ：</strong> パッケージ名の補完候補を高速に表示するために、PyPI パッケージリストをローカルにキャッシュします。</li>
+                <li><strong>デモモード：</strong> デモモードでは、実際のpip操作（インストール、削除、アップデートなど）は実行されず、ダミーデータが表示されます。デモやプレゼンテーションに便利です。</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
