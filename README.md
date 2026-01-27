@@ -27,7 +27,7 @@ PipWebAdminは、WebブラウザからPythonのパッケージマネージャー
 
 1. リポジトリをクローンします。
    ```bash
-   git clone https://github.com/yourusername/PipWebAdmin.git
+   git clone https://github.com/monou-jp/PipWebAdmin-OSS.git
    cd PipWebAdmin
    ```
 
