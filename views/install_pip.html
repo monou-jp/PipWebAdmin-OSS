@@ -1,32 +1,22 @@
 {% extends "base.html" %}
 
-{% block title %}pip のインストール - PipWebAdmin{% endblock %}
+{% block title %}pip のインストール - {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="card shadow">
     <div class="card-header bg-warning">
-        <h4 class="mb-0">pip がインストールされていません</h4>
+        <h1 class="h4 mb-0">pip がインストールされていません</h1>
     </div>
     <div class="card-body">
-        <div class="alert alert-info">
-            <p>このシステムを使用するには、pip がインストールされている必要があります。</p>
-            <p>以下のボタンをクリックして、pip を自動的にインストールしてください。</p>
-        </div>
-        
-        <p>インストール処理では、以下の操作が行われます：</p>
+        <p>このシステムを使用するには pip が必要です。以下のボタンで pip を自動的にインストールできます。</p>
         <ol>
-            <li><a href="https://bootstrap.pypa.io/get-pip.py" target="_blank">get-pip.py</a> スクリプトをダウンロード</li>
-            <li>Python を使用して get-pip.py を実行</li>
-            <li>pip のインストールを完了</li>
+            <li><a href="https://bootstrap.pypa.io/get-pip.py" target="_blank" rel="noopener noreferrer">get-pip.py</a> をダウンロード</li>
+            <li>現在の Python で get-pip.py を実行</li>
         </ol>
-        
-        <div class="alert alert-warning">
-            <p><strong>注意：</strong> インストール処理には数分かかる場合があります。処理中はページを閉じないでください。</p>
-        </div>
-        
-        <form method="post" action="/install_pip">
+        <div class="alert alert-warning">処理には数分かかる場合があります。処理中はページを閉じないでください。</div>
+        <form method="post" action="{{ url('/install_pip') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <div class="d-grid gap-2 col-md-6 mx-auto">
+            <div class="d-grid col-md-6 mx-auto">
                 <button type="submit" class="btn btn-primary btn-lg">pip をインストール</button>
             </div>
         </form>

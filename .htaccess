@@ -1,0 +1,35 @@
+# PipWebAdmin - Apache configuration for CGI hosting.
+# If your server returns "500 Internal Server Error" after uploading, a directive
+# below may not be allowed by your host (AllowOverride). Comment it out and retry.
+
+# Start page
+DirectoryIndex index.py index.cgi
+
+# Run index.py as CGI. Many shared hosts already do this for *.py / *.cgi;
+# uncomment if your host requires it.
+#Options +ExecCGI
+#AddHandler cgi-script .py .cgi
+
+# Never serve configuration, flags, documentation sources or VCS files.
+<FilesMatch "^(config\.ini|config\.example\.ini|.*\.flag|.*\.md|requirements.*\.txt|LICENSE|\.git.*|\.env.*)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_alias.c>
+    RedirectMatch 404 /\.git(/|$)
+    # Libraries uploaded with "pip install --target lib"
+    RedirectMatch 404 /lib(/|$)
+</IfModule>
+
+# Optional: serve over HTTPS only (recommended). Uncomment if TLS is available.
+#<IfModule mod_rewrite.c>
+#    RewriteEngine On
+#    RewriteCond %{HTTPS} !=on
+#    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+#</IfModule>

@@ -1,146 +1,113 @@
 {% extends "base.html" %}
 
-{% block title %}パッケージ一覧 - PipWebAdmin{% endblock %}
-
-{% block head %}
-<style>
-    .version-loading {
-        display: inline-block;
-        width: 1em;
-        height: 1em;
-        border: 2px solid rgba(0, 0, 0, 0.2);
-        border-top-color: #007bff;
-        border-radius: 50%;
-        animation: spinner 1s linear infinite;
-        margin-left: 0.5rem;
-    }
-    
-    @keyframes spinner {
-        to {transform: rotate(360deg);}
-    }
-</style>
-{% endblock %}
+{% block title %}パッケージ一覧 - {{ app_name }}{% endblock %}
 
 {% block content %}
-<!-- Python情報 -->
 <div class="card shadow mb-4">
     <div class="card-header bg-secondary text-white">
-        <h4 class="mb-0">Python環境情報</h4>
+        <h1 class="h5 mb-0">Python環境情報</h1>
     </div>
     <div class="card-body">
-        <div class="row">
-            <div class="col-md-4">
-                <div class="mb-3">
-                    <h5>Pythonバージョン</h5>
-                    <p class="text-muted">{{ python_info.version }}</p>
-                </div>
+        <div class="row small">
+            <div class="col-md-4 mb-2">
+                <div class="fw-bold">Pythonバージョン</div>
+                <div class="text-muted text-break">{{ python_info.version }}</div>
             </div>
-            <div class="col-md-4">
-                <div class="mb-3">
-                    <h5>Pythonパス</h5>
-                    <p class="text-muted">{{ python_info.path }}</p>
-                </div>
+            <div class="col-md-4 mb-2">
+                <div class="fw-bold">Pythonパス</div>
+                <div class="text-muted text-break">{{ python_info.path }}</div>
             </div>
-            <div class="col-md-4">
-                <div class="mb-3">
-                    <h5>pipバージョン</h5>
-                    <p class="text-muted">{{ python_info.pip_version }}</p>
-                </div>
+            <div class="col-md-4 mb-2">
+                <div class="fw-bold">pipバージョン</div>
+                <div class="text-muted text-break">{{ python_info.pip_version }}</div>
             </div>
+        </div>
+        <div class="small text-muted">
+            インストール先:
+            {% if python_info.virtualenv %}仮想環境（venv）
+            {% elif python_info.user_site %}ユーザーサイト（<code>--user</code>）
+            {% else %}システム全体{% endif %}
         </div>
     </div>
 </div>
 
 <div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h4 class="mb-0">インストール済みパッケージ</h4>
-        <div>
+    <div class="card-header bg-primary text-white d-flex flex-wrap gap-2 justify-content-between align-items-center">
+        <h2 class="h4 mb-0">インストール済みパッケージ <span class="badge bg-light text-primary">{{ total_count }}</span></h2>
+        <div class="d-flex flex-wrap gap-2">
             {% if show_updatable %}
-            <a href="/" class="btn btn-info me-2">すべてのパッケージを表示</a>
+            <a href="{{ url('/') }}" class="btn btn-info btn-sm">すべて表示</a>
             {% else %}
-            <a href="/?show_updatable=true" class="btn btn-warning me-2">アップデート可能なパッケージのみ表示</a>
+            <a href="{{ url('/') }}?show_updatable=true" class="btn btn-warning btn-sm">
+                更新可能のみ表示{% if updatable_count %} ({{ updatable_count }}){% endif %}
+            </a>
             {% endif %}
-            <button id="check-updates-btn" class="btn btn-success me-2">アップデートを確認</button>
-            <a href="/install" class="btn btn-light">新規インストール</a>
+            <button id="check-updates-btn" type="button" class="btn btn-success btn-sm">アップデートを確認</button>
+            <a href="{{ url('/export/requirements.txt') }}" class="btn btn-light btn-sm">requirements.txt</a>
+            <a href="{{ url('/install') }}" class="btn btn-light btn-sm">新規インストール</a>
         </div>
     </div>
     <div class="card-body">
-        <!-- Update progress section (hidden by default) -->
-        <div id="update-progress-section" class="mb-4" style="display: none;">
-            <div class="alert alert-info">
-                <h5 id="update-status-title">アップデートを確認中...</h5>
-                <div class="progress mt-2 mb-2">
-                    <div id="update-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" 
-                         role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+        <div id="update-progress-section" class="mb-3 d-none">
+            <div class="alert alert-info mb-0">
+                <div class="fw-bold" id="update-status-title">アップデートを確認中...</div>
+                <div class="progress my-2" role="progressbar" aria-label="アップデート確認の進捗" aria-valuemin="0" aria-valuemax="100">
+                    <div id="update-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated">0%</div>
                 </div>
-                <p id="update-status-text" class="mb-0">準備中...</p>
+                <div id="update-status-text" class="small">準備中...</div>
             </div>
         </div>
-        
+
         {% if show_updatable %}
-        <div class="alert alert-warning mb-3">
-            <strong>アップデート可能なパッケージのみ表示しています。</strong>
-            {% if packages|length == 0 %}
-            アップデート可能なパッケージはありません。
-            {% else %}
-            {{ packages|length }}個のパッケージがアップデート可能です。
-            {% endif %}
+        <div class="alert alert-warning">
+            {% if packages %}{{ packages|length }}個のパッケージがアップデート可能です。
+            {% else %}アップデート可能なパッケージはありません（「アップデートを確認」で最新情報を取得できます）。{% endif %}
         </div>
         {% endif %}
-        
+
+        <div class="mb-3">
+            <label for="package-filter" class="visually-hidden">パッケージを絞り込み</label>
+            <input type="search" id="package-filter" class="form-control" placeholder="パッケージ名で絞り込み..." autocomplete="off">
+        </div>
+
         <div class="table-responsive">
-            <table class="table table-striped table-hover">
+            <table class="table table-striped table-hover align-middle" id="package-table">
                 <thead>
                     <tr>
-                        <th>パッケージ名</th>
-                        <th>インストール済バージョン</th>
-                        <th>最新バージョン</th>
-                        <th>最終更新日</th>
-                        <th>操作</th>
+                        <th scope="col">パッケージ名</th>
+                        <th scope="col">インストール済</th>
+                        <th scope="col">最新バージョン</th>
+                        <th scope="col" class="text-end">操作</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for package in packages %}
-                    <tr data-package-name="{{ package.name }}" data-package-version="{{ package.version }}">
-                        <td>{{ package.name }}</td>
+                    <tr data-package-name="{{ package.name }}" data-package-version="{{ package.version }}"
+                        data-latest="{{ package.latest_version or '' }}">
+                        <td><a href="{{ url('/details/' ~ (package.name|urlencode)) }}">{{ package.name }}</a></td>
                         <td>{{ package.version }}</td>
                         <td class="version-cell">
-                            {% if package.get('latest_version') == '不明' %}
-                                <span class="latest-version">不明</span>
-                                <span class="version-loading" title="バージョン情報を取得中..."></span>
-                            {% else %}
-                                <span class="latest-version">{{ package.get('latest_version') }}</span>
-                                {% if package.get('update_available') %}
-                                <span class="badge bg-danger ms-2 update-badge">更新可能</span>
-                                {% endif %}
-                            {% endif %}
+                            <span class="latest-version">{{ package.latest_version or '未確認' }}</span>
+                            {% if package.update_available %}<span class="badge bg-danger ms-1 update-badge">更新可能</span>{% endif %}
                         </td>
-                        <td>{{ package.get('last_updated', '不明') }}</td>
-                        <td>
-                            <div class="btn-group" role="group">
-                                <a href="/details/{{ package.name }}" class="btn btn-sm btn-info">詳細</a>
-                                
-                                <form method="post" action="/update/{{ package.name }}" class="d-inline">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button type="submit" class="btn btn-sm btn-warning">アップデート</button>
-                                </form>
-                                
-                                <form method="post" action="/uninstall/{{ package.name }}" class="d-inline" 
-                                      onsubmit="return confirm('{{ package.name }} を削除してもよろしいですか？');">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button type="submit" class="btn btn-sm btn-danger">削除</button>
-                                </form>
-                            </div>
+                        <td class="text-end text-nowrap">
+                            <a href="{{ url('/details/' ~ (package.name|urlencode)) }}" class="btn btn-sm btn-info">詳細</a>
+                            <form method="post" action="{{ url('/update/' ~ (package.name|urlencode)) }}" class="d-inline"
+                                  data-confirm="{{ package.name }} を最新バージョンにアップデートしますか？">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button type="submit" class="btn btn-sm btn-warning">アップデート</button>
+                            </form>
+                            <form method="post" action="{{ url('/uninstall/' ~ (package.name|urlencode)) }}" class="d-inline"
+                                  data-confirm="{{ package.name }} を削除してもよろしいですか？">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button type="submit" class="btn btn-sm btn-danger"{% if package.protected %} disabled title="PipWebAdmin の動作に必要なため削除できません"{% endif %}>削除</button>
+                            </form>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center">
-                            {% if show_updatable %}
-                            アップデート可能なパッケージはありません。
-                            {% else %}
-                            インストール済みパッケージはありません。
-                            {% endif %}
+                        <td colspan="4" class="text-center text-muted">
+                            {% if show_updatable %}アップデート可能なパッケージはありません。{% else %}インストール済みパッケージはありません。{% endif %}
                         </td>
                     </tr>
                     {% endfor %}
@@ -152,198 +119,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Find all rows with unknown version information
-    const rows = document.querySelectorAll('tr[data-package-name] .version-cell .version-loading');
-    
-    // Process each row with a slight delay to avoid overwhelming the server
-    let delay = 0;
-    const delayIncrement = 200; // 200ms between requests
-    
-    rows.forEach(function(loadingSpinner) {
-        const row = loadingSpinner.closest('tr');
-        const packageName = row.getAttribute('data-package-name');
-        const packageVersion = row.getAttribute('data-package-version');
-        const versionCell = loadingSpinner.closest('.version-cell');
-        const latestVersionSpan = versionCell.querySelector('.latest-version');
-        
-        // Set a timeout to stagger the requests
-        setTimeout(function() {
-            // Fetch version information from API
-            fetch(`/api/package_versions?package_name=${encodeURIComponent(packageName)}`)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    // Update the version information
-                    latestVersionSpan.textContent = data.latest_version;
-                    
-                    // Remove the loading spinner
-                    loadingSpinner.remove();
-                    
-                    // Check if update is available
-                    if (data.latest_version !== packageVersion) {
-                        // Add update badge if not already present
-                        if (!versionCell.querySelector('.update-badge')) {
-                            const badge = document.createElement('span');
-                            badge.className = 'badge bg-danger ms-2 update-badge';
-                            badge.textContent = '更新可能';
-                            versionCell.appendChild(badge);
-                        }
-                    }
-                })
-                .catch(error => {
-                    console.error('Error fetching version information:', error);
-                    latestVersionSpan.textContent = '取得失敗';
-                    loadingSpinner.remove();
-                });
-        }, delay);
-        
-        delay += delayIncrement;
-    });
-    
-    // Update check functionality
-    const checkUpdatesBtn = document.getElementById('check-updates-btn');
-    const progressSection = document.getElementById('update-progress-section');
-    const progressBar = document.getElementById('update-progress-bar');
-    const statusTitle = document.getElementById('update-status-title');
-    const statusText = document.getElementById('update-status-text');
-    
-    let updateCheckInterval = null;
-    
-    // Function to start the update check
-    function startUpdateCheck() {
-        // Disable the button and show progress section
-        checkUpdatesBtn.disabled = true;
-        progressSection.style.display = 'block';
-        statusTitle.textContent = 'アップデートを確認中...';
-        statusText.textContent = '準備中...';
-        updateProgressBar(0);
-        
-        // Get CSRF token
-        const csrfToken = "{{ csrf_token }}";
-        
-        // Call the API to start the update check
-        fetch('/api/start_update_check', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ csrf_token: csrfToken })
-        })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('Network response was not ok');
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (data.status === 'started') {
-                // Update started successfully, start polling for progress
-                statusText.textContent = data.message;
-                startProgressPolling();
-            } else if (data.status === 'completed') {
-                // No updates needed
-                statusTitle.textContent = 'アップデートチェック完了';
-                statusText.textContent = data.message;
-                updateProgressBar(100);
-                
-                // Re-enable the button after a delay
-                setTimeout(() => {
-                    checkUpdatesBtn.disabled = false;
-                    progressSection.style.display = 'none';
-                    // Refresh the page to show updated information
-                    window.location.reload();
-                }, 2000);
-            } else {
-                // Error or other status
-                handleUpdateError(data.error || 'Unknown error');
-            }
-        })
-        .catch(error => {
-            console.error('Error starting update check:', error);
-            handleUpdateError('アップデートチェックの開始に失敗しました。');
-        });
-    }
-    
-    // Function to poll for update progress
-    function startProgressPolling() {
-        // Clear any existing interval
-        if (updateCheckInterval) {
-            clearInterval(updateCheckInterval);
-        }
-        
-        // Start polling every 500ms
-        updateCheckInterval = setInterval(() => {
-            fetch('/api/update_progress')
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    // Update the progress bar
-                    updateProgressBar(data.percent);
-                    
-                    // Update status text
-                    if (data.current_package) {
-                        statusText.textContent = `パッケージ ${data.current_package} を確認中... (${data.completed}/${data.total})`;
-                    }
-                    
-                    // Check if the update is complete
-                    if (data.status === 'completed') {
-                        clearInterval(updateCheckInterval);
-                        statusTitle.textContent = 'アップデートチェック完了';
-                        statusText.textContent = `${data.total}個のパッケージのチェックが完了しました。`;
-                        updateProgressBar(100);
-                        
-                        // Re-enable the button and refresh the page after a delay
-                        setTimeout(() => {
-                            checkUpdatesBtn.disabled = false;
-                            progressSection.style.display = 'none';
-                            // Refresh the page to show updated information
-                            window.location.reload();
-                        }, 2000);
-                    } else if (data.status === 'error') {
-                        clearInterval(updateCheckInterval);
-                        handleUpdateError(data.error || 'Unknown error');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error polling update progress:', error);
-                    clearInterval(updateCheckInterval);
-                    handleUpdateError('アップデート進捗の取得に失敗しました。');
-                });
-        }, 500);
-    }
-    
-    // Function to update the progress bar
-    function updateProgressBar(percent) {
-        progressBar.style.width = `${percent}%`;
-        progressBar.setAttribute('aria-valuenow', percent);
-        progressBar.textContent = `${percent}%`;
-    }
-    
-    // Function to handle update errors
-    function handleUpdateError(errorMessage) {
-        statusTitle.textContent = 'エラーが発生しました';
-        statusText.textContent = errorMessage;
-        progressBar.classList.remove('progress-bar-animated');
-        progressBar.classList.add('bg-danger');
-        
-        // Re-enable the button after a delay
-        setTimeout(() => {
-            checkUpdatesBtn.disabled = false;
-        }, 2000);
-    }
-    
-    // Add click event listener to the update check button
-    checkUpdatesBtn.addEventListener('click', startUpdateCheck);
-});
-</script>
+<script src="{{ static_url('js/index.js') }}?v={{ app_version }}"></script>
 {% endblock %}

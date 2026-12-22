@@ -1,138 +1,77 @@
 /**
- * PipWebAdmin JavaScript
- * 
- * This file contains JavaScript functions for the PipWebAdmin application.
+ * PipWebAdmin - common front-end behaviour.
+ *
+ * No inline scripts/handlers are used so that a strict Content-Security-Policy
+ * can be applied. Page specific code lives in index.js / install.js.
  */
+(function () {
+    'use strict';
 
-// Wait for the DOM to be fully loaded
-document.addEventListener('DOMContentLoaded', function() {
-    // Add loading state to forms on submit
-    setupFormLoading();
-    
-    // Setup confirmation dialogs
-    setupConfirmations();
-});
+    var meta = function (name) {
+        var el = document.querySelector('meta[name="' + name + '"]');
+        return el ? el.getAttribute('content') : '';
+    };
 
-/**
- * Add loading state to forms when submitted
- */
-function setupFormLoading() {
-    const forms = document.querySelectorAll('form');
-    
-    forms.forEach(form => {
-        // Skip forms that have confirmation dialogs
-        if (form.hasAttribute('onsubmit')) {
-            return;
+    window.PipWebAdmin = {
+        csrfToken: meta('csrf-token'),
+        basePath: meta('base-path'),
+
+        /** Build an application URL that also works below a CGI script path. */
+        url: function (path) {
+            return this.basePath + path;
+        },
+
+        /** fetch() wrapper returning parsed JSON; rejects with a readable message. */
+        getJSON: function (path) {
+            return fetch(this.url(path), {
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json', 'X-CSRF-Token': this.csrfToken}
+            }).then(function (response) {
+                return response.json().catch(function () {
+                    return {};
+                }).then(function (data) {
+                    if (!response.ok) {
+                        throw new Error(data.error || ('HTTP ' + response.status));
+                    }
+                    return data;
+                });
+            });
         }
-        
-        form.addEventListener('submit', function(e) {
-            // Don't add loading state to forms that update the cache
-            if (form.action.includes('/update_cache')) {
-                return;
-            }
-            
-            // Add loading class to the closest card or container
-            const container = form.closest('.card') || form.closest('.container');
-            if (container) {
-                container.classList.add('loading');
-            }
-            
-            // Disable submit buttons
-            const buttons = form.querySelectorAll('button[type="submit"]');
-            buttons.forEach(button => {
-                button.disabled = true;
-                
-                // Store original text and add spinner
-                button.dataset.originalText = button.innerHTML;
-                button.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> 処理中...';
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        // Confirmation dialogs: <form data-confirm="message">
+        document.querySelectorAll('form').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                var message = form.getAttribute('data-confirm');
+                if (message && !window.confirm(message)) {
+                    event.preventDefault();
+                    return;
+                }
+                // Loading state: prevent double submission of long-running pip operations.
+                form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+                    button.disabled = true;
+                    var spinner = document.createElement('span');
+                    spinner.className = 'spinner-border spinner-border-sm me-1';
+                    spinner.setAttribute('aria-hidden', 'true');
+                    button.textContent = ' 処理中...';
+                    button.prepend(spinner);
+                });
+                document.body.classList.add('is-busy');
+            });
+        });
+
+        document.querySelectorAll('[data-action="history-back"]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                window.history.back();
             });
         });
     });
-}
 
-/**
- * Setup confirmation dialogs for dangerous actions
- */
-function setupConfirmations() {
-    // This is handled via the onsubmit attribute in the HTML
-    // But we could add additional confirmation dialogs here if needed
-}
-
-/**
- * Show a loading overlay on the entire page
- * @param {string} message - The message to display
- */
-function showPageLoading(message = '処理中...') {
-    // Create loading overlay if it doesn't exist
-    let overlay = document.getElementById('page-loading-overlay');
-    
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'page-loading-overlay';
-        overlay.style.position = 'fixed';
-        overlay.style.top = '0';
-        overlay.style.left = '0';
-        overlay.style.width = '100%';
-        overlay.style.height = '100%';
-        overlay.style.backgroundColor = 'rgba(255, 255, 255, 0.7)';
-        overlay.style.display = 'flex';
-        overlay.style.justifyContent = 'center';
-        overlay.style.alignItems = 'center';
-        overlay.style.zIndex = '9999';
-        
-        const content = document.createElement('div');
-        content.style.background = '#fff';
-        content.style.padding = '20px';
-        content.style.borderRadius = '5px';
-        content.style.boxShadow = '0 0 10px rgba(0, 0, 0, 0.1)';
-        content.style.textAlign = 'center';
-        
-        const spinner = document.createElement('div');
-        spinner.className = 'spinner-border text-primary';
-        spinner.setAttribute('role', 'status');
-        
-        const messageEl = document.createElement('div');
-        messageEl.id = 'page-loading-message';
-        messageEl.style.marginTop = '10px';
-        messageEl.textContent = message;
-        
-        content.appendChild(spinner);
-        content.appendChild(messageEl);
-        overlay.appendChild(content);
-        document.body.appendChild(overlay);
-    } else {
-        document.getElementById('page-loading-message').textContent = message;
-        overlay.style.display = 'flex';
-    }
-}
-
-/**
- * Hide the page loading overlay
- */
-function hidePageLoading() {
-    const overlay = document.getElementById('page-loading-overlay');
-    if (overlay) {
-        overlay.style.display = 'none';
-    }
-}
-
-/**
- * Handle package installation form
- * - Add version selection when a package is selected
- */
-function setupPackageInstallForm() {
-    const packageInput = document.getElementById('package_name');
-    if (!packageInput) return;
-    
-    // When a package is selected from autocomplete, fetch versions
-    packageInput.addEventListener('autocompleteselect', function(e, ui) {
-        const packageName = ui.item.value;
-        
-        // Show loading
-        showPageLoading(`${packageName} のバージョン情報を取得中...`);
-        
-        // Fetch versions (this would be implemented server-side)
-        // For now, we'll just hide the loading after a delay
-        setTimeout(hidePageLoading, 1000);
+    // Restore buttons when the page is shown from the back/forward cache.
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            window.location.reload();
+        }
     });
-}
+})();

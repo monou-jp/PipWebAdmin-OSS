@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}ログアウト - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow">
+            <div class="card-body text-center">
+                <p>ログアウトしますか？</p>
+                <form method="post" action="{{ url('/logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-primary">ログアウト</button>
+                    <a href="{{ url('/') }}" class="btn btn-outline-secondary">キャンセル</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

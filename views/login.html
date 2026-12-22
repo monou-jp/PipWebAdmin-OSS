@@ -1,38 +1,39 @@
 {% extends "base.html" %}
 
-{% block title %}ログイン - PipWebAdmin{% endblock %}
+{% block title %}ログイン - {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-6 col-lg-4">
         <div class="card shadow">
             <div class="card-header bg-primary text-white">
-                <h4 class="mb-0">PipWebAdmin ログイン</h4>
+                <h1 class="h4 mb-0">{{ app_name }} ログイン</h1>
             </div>
             <div class="card-body">
                 {% if error %}
-                <div class="alert alert-danger" role="alert">
-                    {{ error }}
-                </div>
+                <div class="alert alert-danger" role="alert">{{ error }}</div>
                 {% endif %}
-                
-                <form method="post" action="/login">
+                <form method="post" action="{{ url('/login') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <div class="mb-3">
                         <label for="username" class="form-label">ユーザー名</label>
-                        <input type="text" class="form-control" id="username" name="username" required>
+                        <input type="text" class="form-control" id="username" name="username" autocomplete="username" required autofocus>
                     </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">パスワード</label>
-                        <input type="password" class="form-control" id="password" name="password" required>
+                        <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
                     </div>
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary">ログイン</button>
                     </div>
                 </form>
             </div>
-            <div class="card-footer text-muted text-center">
-                <small>初期ユーザー名: admin / パスワード: admin</small>
+            {% if initial_password_file %}
+            <div class="card-footer text-muted small">
+                初回ログイン: ユーザー名 <code>admin</code>、パスワードはサーバー上の
+                <code>data/initial_admin_password.txt</code> に記載されています（ログイン後に変更が必要です）。
             </div>
+            {% endif %}
         </div>
     </div>
 </div>
