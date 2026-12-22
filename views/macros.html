@@ -1,0 +1,15 @@
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro alert(kind, title=None, body=None) -%}
+{% set icons = {'success': 'check-circle', 'warning': 'alert', 'danger': 'x-circle', 'info': 'info'} %}
+<div class="alert alert-{{ kind }}" role="{{ 'alert' if kind == 'danger' else 'status' }}">
+    {{ icon(icons.get(kind, 'info')) }}
+    <div class="alert-body">
+        {% if title %}<div class="alert-title">{{ title }}</div>{% endif %}
+        {% if body %}<div>{{ body }}</div>{% endif %}
+        {% if caller %}{{ caller() }}{% endif %}
+    </div>
+</div>
+{%- endmacro %}

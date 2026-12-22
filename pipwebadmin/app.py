@@ -2,7 +2,9 @@
 
 import functools
 import logging
+import platform
 import posixpath
+import re
 import secrets
 import sys
 import time
@@ -19,31 +21,30 @@ from .models import (
     record_failed_login, set_setting,
 )
 from .pip_ops import (
-    DemoPipManager, PackageIndexCache, PipManager, VersionCache, in_virtualenv,
-    is_newer_version,
+    DemoPipManager, PackageIndexCache, PipManager, PipResult, VersionCache,
+    in_virtualenv, is_newer_version, python_supported,
 )
 from .security import (
-    SessionManager, check_password_hash, generate_password_hash, normalize_name,
-    parse_requirement, password_fingerprint, tokens_equal, validate_new_password,
-    validate_package_name,
+    MIN_PASSWORD_LENGTH, SessionManager, check_password_hash, generate_password_hash,
+    normalize_name, parse_requirement, password_fingerprint, tokens_equal,
+    validate_new_password, validate_package_name,
 )
 
 logger = logging.getLogger("pipwebadmin")
 
+# Every asset is served locally, so the policy can be fully same-origin.
 SECURITY_HEADERS = [
     ("X-Frame-Options", "DENY"),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "same-origin"),
     ("X-Robots-Tag", "noindex, nofollow"),
     ("Content-Security-Policy",
-     "default-src 'self'; "
-     "script-src 'self' https://cdn.jsdelivr.net; "
-     "style-src 'self' https://cdn.jsdelivr.net; "
-     "img-src 'self' data:; "
-     "font-src 'self' https://cdn.jsdelivr.net; "
-     "connect-src 'self'; "
-     "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"),
+     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+     "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; "
+     "base-uri 'none'; object-src 'none'"),
 ]
+
+LOG_LINE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:,\d+)? - (\w+) - (.*)$")
 
 
 def _setup_logging(config):
@@ -56,6 +57,28 @@ def _setup_logging(config):
     handler._pipwebadmin = True
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
+
+
+def time_ago(timestamp):
+    """Human friendly Japanese relative time."""
+    try:
+        timestamp = int(timestamp or 0)
+    except (TypeError, ValueError):
+        timestamp = 0
+    if timestamp <= 0:
+        return None
+    seconds = max(0, int(time.time()) - timestamp)
+    if seconds < 60:
+        return "たった今"
+    if seconds < 3600:
+        return "{}分前".format(seconds // 60)
+    if seconds < 86400:
+        return "{}時間前".format(seconds // 3600)
+    return "{}日前".format(seconds // 86400)
+
+
+def _split_list(value):
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
 
 
 class PipWebAdminApp:
@@ -94,6 +117,7 @@ def create_app(config=None):
         loader=jinja2.FileSystemLoader(str(config.views_dir)),
         autoescape=jinja2.select_autoescape(["html"]),
     )
+    jinja.filters["ago"] = time_ago
 
     # ------------------------------------------------------------------
     # Request helpers
@@ -111,7 +135,13 @@ def create_app(config=None):
         # static files are served directly from the directory next to it.
         if script.endswith((".py", ".cgi")):
             script = posixpath.dirname(script)
-        return script + "/static/" + path.lstrip("/")
+        path = path.lstrip("/")
+        # Cache busting: the file's modification time changes whenever it is updated.
+        try:
+            version = int((config.static_dir / path).stat().st_mtime)
+        except OSError:
+            version = __version__
+        return "{}/static/{}?v={}".format(script, path, version)
 
     def redirect(path):
         bottle_redirect(url(path))
@@ -181,6 +211,13 @@ def create_app(config=None):
             return DemoPipManager(config)
         return PipManager(config, use_user_flag=get_setting("use_user_flag", "true") == "true")
 
+    def install_target(pip):
+        if in_virtualenv():
+            return "仮想環境（venv）"
+        if pip.use_user:
+            return "ユーザー領域（--user）"
+        return "Python 環境全体"
+
     def render(template_name, **context):
         tpl = jinja.get_template(template_name)
         context.update(
@@ -200,8 +237,10 @@ def create_app(config=None):
         response.status = status
         return render("error.html", error=message, output=output)
 
-    def json_error(message, status):
-        return HTTPResponse({"error": message}, status=status)
+    def json_error(message, status, **extra):
+        body = {"ok": False, "error": message, "message": message}
+        body.update(extra)
+        return HTTPResponse(body, status=status)
 
     def audit(action, target, ok):
         user = current_user()
@@ -221,7 +260,7 @@ def create_app(config=None):
             user = current_user()
             if user is None:
                 if api:
-                    return json_error("ログインが必要です。", 401)
+                    return json_error("ログインの有効期限が切れました。再度ログインしてください。", 401)
                 redirect("/login")
             if user.must_change_password and request.path != "/password_change":
                 if api:
@@ -230,19 +269,84 @@ def create_app(config=None):
             return func(*args, **kwargs)
         return wrapper
 
-    def csrf_protect(func):
+    def csrf_protect(func=None, api=False):
+        if func is None:
+            return functools.partial(csrf_protect, api=api)
+
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             if request.method == "POST":
-                token = request.forms.getunicode("csrf_token") or request.headers.get("X-CSRF-Token")
+                token = request.headers.get("X-CSRF-Token") or request.forms.getunicode("csrf_token")
                 if not tokens_equal(token, get_session().get("csrf_token")):
-                    return error_page("CSRF検証に失敗しました。ページを再読み込みしてからもう一度お試しください。", 403)
+                    message = "CSRF検証に失敗しました。ページを再読み込みしてからもう一度お試しください。"
+                    if api:
+                        return json_error(message, 403)
+                    return error_page(message, 403)
             return func(*args, **kwargs)
         return wrapper
 
     def form(name, default=""):
         value = request.forms.getunicode(name)
         return value if value is not None else default
+
+    def json_body():
+        try:
+            data = request.json
+        except Exception:
+            data = None
+        return data if isinstance(data, dict) else {}
+
+    # ------------------------------------------------------------------
+    # Package operations shared by HTML forms and the JSON API
+    # ------------------------------------------------------------------
+
+    def op_install(spec):
+        spec = (spec or "").strip()
+        if not spec:
+            return PipResult(False, "パッケージ名が指定されていません。"), None, 400
+        parsed = parse_requirement(spec)
+        if not parsed:
+            return PipResult(False,
+                             "無効なパッケージ指定です: {}。パッケージ名と任意のバージョン指定"
+                             "（例: requests, requests==2.31.0, uvicorn[standard]>=0.20）のみ使用できます。"
+                             .format(spec)), None, 400
+        if config.demo_mode:
+            return PipResult(False, "デモモードではパッケージのインストールはできません。"), parsed[1], 403
+        result = get_pip().install(parsed[0])
+        audit("Package installation", parsed[0], result.ok)
+        return result, parsed[1], 200 if result.ok else 422
+
+    def op_upgrade(name):
+        if not validate_package_name(name):
+            return PipResult(False, "無効なパッケージ名です。"), 400
+        if config.demo_mode:
+            return PipResult(False, "デモモードではパッケージの更新はできません。"), 403
+        result = get_pip().upgrade(name)
+        audit("Package update", name, result.ok)
+        return result, 200 if result.ok else 422
+
+    def op_uninstall(name):
+        if not validate_package_name(name):
+            return PipResult(False, "無効なパッケージ名です。"), 400
+        if normalize_name(name) in config.protected_packages:
+            return PipResult(False, "{} は PipWebAdmin の動作に必要なため削除できません。".format(name)), 400
+        if config.demo_mode:
+            return PipResult(False, "デモモードではパッケージの削除はできません。"), 403
+        result = get_pip().uninstall(name)
+        audit("Package uninstallation", name, result.ok)
+        return result, 200 if result.ok else 422
+
+    def installed_version(pip, name):
+        ok, details = pip.show(name)
+        return details.get("Version") if ok else None
+
+    def op_json(result, status, **extra):
+        body = {"ok": result.ok, "message": result.message, "output": result.output}
+        body.update(extra)
+        if result.ok:
+            return body
+        body["error"] = result.message
+        return HTTPResponse(body, status=status)
 
     # ------------------------------------------------------------------
     # Static files & public endpoints
@@ -269,6 +373,7 @@ def create_app(config=None):
         if current_user() is not None:
             redirect("/")
         error = None
+        username = ""
         if request.method == "POST":
             ip = client_ip()
             username = form("username").strip()
@@ -283,7 +388,7 @@ def create_app(config=None):
                 user = User.get_or_none(User.username == username)
                 if user is not None and check_password_hash(user.password_hash, password):
                     clear_failed_logins(ip)
-                    if len(password) < 8 and not user.must_change_password:
+                    if len(password) < MIN_PASSWORD_LENGTH and not user.must_change_password:
                         # Weak legacy password (e.g. the old default "admin").
                         user.must_change_password = True
                         user.save()
@@ -301,8 +406,8 @@ def create_app(config=None):
                 record_failed_login(ip)
                 logger.warning("Failed login for user '%s' from IP %s", username[:50], ip)
                 error = "ユーザー名またはパスワードが正しくありません。"
-            response.status = 401 if error else 200
-        return render("login.html", error=error,
+            response.status = 401
+        return render("login.html", error=error, username=username,
                       initial_password_file=config.initial_password_file.exists())
 
     @app.route("/logout", method=["GET", "POST"])
@@ -347,10 +452,12 @@ def create_app(config=None):
                 audit("Password change", user.username, True)
                 flash("パスワードを変更しました。")
                 redirect("/")
-        return render("password_change.html", error=error, must_change=user.must_change_password)
+            response.status = 400
+        return render("password_change.html", error=error, must_change=user.must_change_password,
+                      min_length=MIN_PASSWORD_LENGTH)
 
     # ------------------------------------------------------------------
-    # Dashboard
+    # Packages (dashboard)
     # ------------------------------------------------------------------
 
     @app.route("/")
@@ -367,29 +474,32 @@ def create_app(config=None):
 
         cache = VersionCache(config, pip)
         for package in packages:
-            entry = cache.get_fresh(package["name"])
             if pip.demo:
                 ok_v, versions = pip.fetch_versions(package["name"])
                 entry = {"latest_version": versions[0]} if ok_v else None
+            else:
+                entry = cache.get_fresh(package["name"])
             package["latest_version"] = entry["latest_version"] if entry else None
             package["update_available"] = bool(entry) and is_newer_version(entry["latest_version"], package["version"])
             package["protected"] = normalize_name(package["name"]) in config.protected_packages
 
-        updatable = [p for p in packages if p["update_available"]]
-        show_updatable = request.query.get("show_updatable") == "true"
-        python_info = {
-            "version": sys.version,
-            "path": sys.executable,
-            "pip_version": pip_version,
-            "user_site": pip.use_user,
-            "virtualenv": in_virtualenv(),
+        pip_short = pip_version.split(" from ")[0].replace("pip ", "")
+        env = {
+            "python": platform.python_version(),
+            "implementation": platform.python_implementation(),
+            "executable": sys.executable,
+            "pip": pip_short,
+            "pip_full": pip_version,
+            "target": install_target(pip),
         }
         return render("index.html",
-                      packages=updatable if show_updatable else packages,
+                      packages=packages,
                       total_count=len(packages),
-                      updatable_count=len(updatable),
-                      python_info=python_info,
-                      show_updatable=show_updatable)
+                      updatable_count=sum(1 for p in packages if p["update_available"]),
+                      unknown_count=sum(1 for p in packages if not p["latest_version"]),
+                      last_check=get_setting("last_versions_update", "0"),
+                      env=env,
+                      initial_filter="updatable" if request.query.get("show_updatable") == "true" else "all")
 
     @app.route("/install_pip", method=["POST"])
     @login_required
@@ -402,28 +512,18 @@ def create_app(config=None):
         flash(result.message)
         redirect("/")
 
-    # ------------------------------------------------------------------
-    # Package operations
-    # ------------------------------------------------------------------
+    # Form based endpoints (work without JavaScript).
 
     @app.route("/install", method=["GET", "POST"])
     @login_required
     @csrf_protect
     def install_package_page():
         if request.method == "GET":
-            return render("install.html", package_name=request.query.getunicode("package_name", ""))
-
-        spec = form("package_name").strip()
-        if not spec:
-            return error_page("パッケージ名が指定されていません。")
-        if not parse_requirement(spec):
-            return error_page(
-                "無効なパッケージ指定です: {}。パッケージ名と任意のバージョン指定"
-                "（例: requests, requests==2.31.0, uvicorn[standard]>=0.20）のみ使用できます。".format(spec))
-        result = get_pip().install(spec)
-        audit("Package installation", spec, result.ok)
+            name = request.query.getunicode("name") or request.query.getunicode("package_name") or ""
+            return render("install.html", initial_query=name.strip()[:200])
+        result, _, status = op_install(form("package_name"))
         if not result.ok:
-            return error_page(result.message, 500, result.output)
+            return error_page(result.message, status, result.output)
         flash(result.message)
         redirect("/")
 
@@ -431,12 +531,9 @@ def create_app(config=None):
     @login_required
     @csrf_protect
     def uninstall_package_handler(package_name):
-        if not validate_package_name(package_name):
-            return error_page("無効なパッケージ名です。")
-        result = get_pip().uninstall(package_name)
-        audit("Package uninstallation", package_name, result.ok)
+        result, status = op_uninstall(package_name)
         if not result.ok:
-            return error_page(result.message, 500 if result.output else 400, result.output)
+            return error_page(result.message, status, result.output)
         flash(result.message)
         redirect("/")
 
@@ -444,12 +541,9 @@ def create_app(config=None):
     @login_required
     @csrf_protect
     def update_package_handler(package_name):
-        if not validate_package_name(package_name):
-            return error_page("無効なパッケージ名です。")
-        result = get_pip().upgrade(package_name)
-        audit("Package update", package_name, result.ok)
+        result, status = op_upgrade(package_name)
         if not result.ok:
-            return error_page(result.message, 500, result.output)
+            return error_page(result.message, status, result.output)
         flash(result.message)
         redirect("/")
 
@@ -461,45 +555,31 @@ def create_app(config=None):
         pip = get_pip()
         ok, details = pip.show(package_name)
         if not ok:
-            bottle_redirect(url("/package_details") + "?package_name=" + package_name)
+            # Not installed: show the PyPI preview on the install page.
+            bottle_redirect(url("/install") + "?name=" + package_name)
         ok_v, versions, _ = VersionCache(config, pip).get_versions(package_name)
-        return render("details.html", package_name=package_name, details=details,
-                      versions=versions if ok_v else [], is_installed=True,
-                      protected=normalize_name(package_name) in config.protected_packages)
+        versions = versions if ok_v else []
+        latest = versions[0] if versions else None
+        name = details.get("Name", package_name)
+        return render("details.html",
+                      package_name=name,
+                      details=details,
+                      version=details.get("Version", ""),
+                      latest=latest,
+                      update_available=is_newer_version(latest, details.get("Version")),
+                      versions=versions,
+                      requires=_split_list(details.get("Requires")),
+                      required_by=_split_list(details.get("Required-by")),
+                      protected=normalize_name(name) in config.protected_packages,
+                      extra_details=[(k, details[k]) for k in ("Author", "Author-email", "License", "Location")
+                                     if details.get(k)])
 
     @app.route("/package_details")
     @login_required
     def uninstalled_package_details():
-        package_name = (request.query.getunicode("package_name") or "").strip()
-        if not package_name:
-            return error_page("パッケージ名が指定されていません。")
-        parsed = parse_requirement(package_name)
-        if not parsed:
-            return error_page("無効なパッケージ名です。")
-        package_name = parsed[1]
-        pip = get_pip()
-        ok, _ = pip.show(package_name)
-        if ok:
-            redirect("/details/" + package_name)
-        info = pip.pypi_info(package_name)
-        details = {"Name": package_name, "Version": "未インストール"}
-        if info:
-            details.update({
-                "Name": info["name"],
-                "Latest": info["version"] or "",
-                "Summary": info["summary"] or "",
-                "Home-page": info["home_page"] or "",
-                "Author": info["author"] or "",
-                "License": info["license"] or "",
-                "Requires-Python": info["requires_python"] or "",
-            })
-            details = {k: v for k, v in details.items() if v}
-        else:
-            details["Summary"] = "PyPI からパッケージ情報を取得できませんでした。パッケージ名を確認してください。"
-        ok_v, versions, _ = VersionCache(config, pip).get_versions(package_name)
-        return render("details.html", package_name=package_name, details=details,
-                      versions=versions if ok_v else [], is_installed=False, protected=False,
-                      found=bool(info) or ok_v)
+        # Kept for backwards compatibility with old links.
+        name = request.query.getunicode("package_name") or ""
+        bottle_redirect(url("/install") + "?name=" + re.sub(r"[^A-Za-z0-9._\-\[\]=<>!~,]", "", name))
 
     @app.route("/export/requirements.txt")
     @login_required
@@ -516,20 +596,20 @@ def create_app(config=None):
     # ------------------------------------------------------------------
 
     def cache_info(pip):
-        now = int(time.time())
         info = {}
         for key, setting, exists, count in (
             ("pypi", "last_pypi_update", config.packages_cache.exists(), None),
             ("versions", "last_versions_update", config.versions_cache.exists(),
              VersionCache(config, pip).stats()["count"]),
         ):
+            updated = get_setting(setting, "0")
             try:
-                age = now - int(get_setting(setting, "0"))
+                age = int(time.time()) - int(updated)
             except ValueError:
-                age = now
+                age = config.cache_expiry
             info[key] = {
                 "exists": exists,
-                "age_hours": round(age / 3600, 1),
+                "updated": updated,
                 "is_valid": exists and age < config.cache_expiry,
                 "count": count,
             }
@@ -552,12 +632,15 @@ def create_app(config=None):
         return render("settings.html",
                       use_user_flag=get_setting("use_user_flag", "true") == "true",
                       in_virtualenv=in_virtualenv(),
+                      install_target=install_target(pip),
                       demo_mode=config.demo_mode,
                       cache_info=cache_info(pip),
                       cache_expiry_hours=round(config.cache_expiry / 3600, 1),
                       pip_timeout=config.pip_timeout,
                       protected_packages=sorted(config.protected_packages),
-                      data_dir=str(config.data_dir))
+                      data_dir=str(config.data_dir),
+                      python_executable=sys.executable,
+                      python_version=sys.version)
 
     @app.route("/update_cache", method=["POST"])
     @login_required
@@ -579,7 +662,7 @@ def create_app(config=None):
         if cache_type in ("versions", "all"):
             VersionCache(config, pip).clear()
             set_setting("last_versions_update", 0)
-            messages.append("バージョンキャッシュをクリアしました。")
+            messages.append("バージョン情報のキャッシュをクリアしました。")
         audit("Cache update", cache_type, True)
         flash(" ".join(messages))
         redirect("/settings")
@@ -587,12 +670,22 @@ def create_app(config=None):
     @app.route("/logs")
     @login_required
     def logs_page():
-        lines = []
+        entries = []
         if config.log_file.exists():
             with open(str(config.log_file), "r", encoding="utf-8", errors="replace") as f:
-                lines = list(deque(f, maxlen=300))
-        lines.reverse()
-        return render("logs.html", lines=[line.rstrip("\n") for line in lines])
+                lines = list(deque(f, maxlen=500))
+            for line in reversed(lines):
+                line = line.rstrip("\n")
+                if not line:
+                    continue
+                match = LOG_LINE_RE.match(line)
+                if match:
+                    entries.append({"time": match.group(1), "level": match.group(2), "message": match.group(3)})
+                elif entries:
+                    entries[-1]["message"] += "\n" + line
+                else:
+                    entries.append({"time": "", "level": "INFO", "message": line})
+        return render("logs.html", entries=entries)
 
     # ------------------------------------------------------------------
     # JSON API (used by the front-end)
@@ -620,6 +713,40 @@ def create_app(config=None):
             "update_available": is_newer_version(versions[0], installed) if installed else None,
         }
 
+    @app.route("/api/package_info")
+    @login_required(api=True)
+    def api_package_info():
+        """Everything the install page needs to preview a package."""
+        name = (request.query.getunicode("name") or "").strip()
+        parsed = parse_requirement(name)
+        if not parsed:
+            return json_error("無効なパッケージ名です。", 400)
+        name = parsed[1]
+        pip = get_pip()
+        ok_show, details = pip.show(name)
+        info = pip.pypi_info(name)
+        ok_v, versions, _ = VersionCache(config, pip).get_versions(name)
+        if not info and not ok_v and not ok_show:
+            return json_error("「{}」というパッケージは見つかりませんでした。".format(name), 404)
+        info = info or {}
+        installed = details.get("Version") if ok_show else None
+        latest = (versions[0] if ok_v and versions else None) or info.get("version")
+        return {
+            "name": (details.get("Name") if ok_show else None) or info.get("name") or name,
+            "summary": info.get("summary") or (details.get("Summary") if ok_show else "") or "",
+            "latest_version": latest,
+            "versions": versions[:100] if ok_v else [],
+            "installed_version": installed,
+            "update_available": is_newer_version(latest, installed) if installed else False,
+            "home_page": info.get("home_page") or (details.get("Home-page") if ok_show else None),
+            "license": info.get("license"),
+            "requires_python": info.get("requires_python"),
+            "python_supported": python_supported(info.get("requires_python")),
+            "python_version": platform.python_version(),
+            "author": info.get("author"),
+            "pypi_url": "https://pypi.org/project/{}/".format(name),
+        }
+
     @app.route("/api/search")
     @login_required(api=True)
     def api_search():
@@ -631,6 +758,38 @@ def create_app(config=None):
             if ok:
                 set_setting("last_pypi_update", int(time.time()))
         return {"results": index_cache.search(term)}
+
+    @app.route("/api/install", method=["POST"])
+    @login_required(api=True)
+    @csrf_protect(api=True)
+    def api_install():
+        result, name, status = op_install(json_body().get("spec") or form("spec"))
+        version = installed_version(get_pip(), name) if result.ok else None
+        return op_json(result, status, name=name, version=version)
+
+    @app.route("/api/upgrade/<package_name>", method=["POST"])
+    @login_required(api=True)
+    @csrf_protect(api=True)
+    def api_upgrade(package_name):
+        result, status = op_upgrade(package_name)
+        version = installed_version(get_pip(), package_name) if result.ok else None
+        return op_json(result, status, name=package_name, version=version)
+
+    @app.route("/api/uninstall/<package_name>", method=["POST"])
+    @login_required(api=True)
+    @csrf_protect(api=True)
+    def api_uninstall(package_name):
+        result, status = op_uninstall(package_name)
+        return op_json(result, status, name=package_name)
+
+    @app.route("/api/dependents/<package_name>")
+    @login_required(api=True)
+    def api_dependents(package_name):
+        """Packages that depend on *package_name* (shown before uninstalling)."""
+        if not validate_package_name(package_name):
+            return json_error("無効なパッケージ名です。", 400)
+        ok, details = get_pip().show(package_name)
+        return {"name": package_name, "required_by": _split_list(details.get("Required-by")) if ok else []}
 
     # ------------------------------------------------------------------
     # Errors

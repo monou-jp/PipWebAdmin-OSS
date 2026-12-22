@@ -1,20 +1,58 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}操作ログ - {{ app_name }}{% endblock %}
+{% block title %}操作ログ - {% endblock %}
 
 {% block content %}
-<div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h1 class="h4 mb-0">操作ログ</h1>
-        <span class="small">新しい順・最大300行</span>
-    </div>
-    <div class="card-body">
-        {% if lines %}
-        <pre class="log-view bg-dark text-light p-3 rounded mb-0">{% for line in lines %}{{ line }}
-{% endfor %}</pre>
-        {% else %}
-        <p class="text-muted mb-0">ログはまだありません。</p>
-        {% endif %}
+<div class="page-header">
+    <div>
+        <h1>操作ログ</h1>
+        <p class="subtitle">ログイン、インストール、削除などの記録です（新しい順・最大 500 件）。</p>
     </div>
 </div>
+
+<div class="card">
+    <div class="toolbar">
+        <div class="search input-icon">
+            {{ icon('search') }}
+            <input type="search" class="input" id="log-filter" placeholder="キーワードで絞り込み" aria-label="キーワードで絞り込み">
+        </div>
+        <div class="segmented" role="group" aria-label="レベル">
+            <button type="button" data-level="all" aria-pressed="true">すべて</button>
+            <button type="button" data-level="WARNING" aria-pressed="false">警告・エラー</button>
+        </div>
+    </div>
+    {% if entries %}
+    <div class="table-wrap">
+        <table class="table" id="log-table">
+            <thead><tr><th>日時</th><th>レベル</th><th>内容</th></tr></thead>
+            <tbody>
+                {% for e in entries %}
+                <tr data-level="{{ e.level }}">
+                    <td class="log-time">{{ e.time }}</td>
+                    <td>
+                        {% if e.level in ('ERROR', 'CRITICAL') %}<span class="badge badge-danger log-level">{{ e.level }}</span>
+                        {% elif e.level == 'WARNING' %}<span class="badge badge-warning log-level">{{ e.level }}</span>
+                        {% else %}<span class="badge log-level">{{ e.level }}</span>{% endif %}
+                    </td>
+                    <td class="log-msg">{{ e.message }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="empty" id="log-empty" hidden>
+        <div class="empty-title">該当するログはありません</div>
+    </div>
+    {% else %}
+    <div class="empty">
+        {{ icon('log', 'xl') }}
+        <div class="empty-title">ログはまだありません</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/logs.js') }}"></script>
 {% endblock %}

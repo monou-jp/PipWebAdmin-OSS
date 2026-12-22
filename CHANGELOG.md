@@ -4,6 +4,17 @@
 
 ## [1.3.0] - 2026-12-22
 
+### UI
+- 画面を全面的に作り直し。サイドバー型のレイアウト、ライト／ダークモードの自動切り替え、スマートフォン対応。
+- インストール・更新・削除をページ遷移なしで実行し、経過時間・完了通知・pip の出力を表示。実行中にページを閉じようとすると警告。
+- パッケージ一覧に統計カード、絞り込み（すべて／更新可能）、並べ替え、一括更新・一括削除、「すべて更新」を追加。
+- インストール画面を「検索候補 → パッケージ情報のプレビュー → バージョン選択 → インストール」の流れに変更。
+  キーボードで候補を選択でき、対応していない Python バージョンの場合は警告を表示。
+- 詳細画面に依存関係（使用しているもの／依存されているもの）を表示。削除前に依存しているパッケージを警告。
+- 操作ログを表形式にし、キーワード・レベルで絞り込み可能に。
+- Bootstrap・jQuery などの外部 CDN をやめ、CSS・JavaScript・アイコンをすべて同梱（オフライン環境でも表示可能、CSP を same-origin のみに強化）。
+- 静的ファイルの URL に更新日時を付与し、アップデート後に古い CSS/JS がキャッシュから使われないように変更。
+
 ### Security
 - ソースコードに固定されていたセッション署名鍵を廃止し、初回起動時にランダム生成（`data/secret_key`）するよう変更。
   旧バージョンでは公開されている既定値のままだとセッション Cookie を偽造してログインを回避できました。
@@ -15,7 +26,7 @@
 - pip への引数を厳密に検証し、`-e` / `-r` / `--index-url` などのオプション、URL、パスの注入を防止。引数の前に `--` を付与。
 - URL 中のパッケージ名をすべての画面・API で検証。インライン JavaScript を廃止し、Content-Security-Policy・X-Frame-Options などのセキュリティヘッダーを追加。
 - CGI 環境で `data/`（DB・ログ）が Web から取得できる問題に対し、`.htaccess` を同梱・自動生成。
-- 外部 CDN の読み込みに Subresource Integrity を付与し、jQuery / jQuery UI への依存を削除。
+- 外部 CDN（Bootstrap / jQuery）の読み込みを廃止し、すべてのアセットを同梱。
 - PipWebAdmin 自身が依存するパッケージ（pip, bottle など）の削除を禁止。
 
 ### Fixed
@@ -42,9 +53,10 @@
 
 ### Changed
 - アプリケーション本体を `pipwebadmin/` パッケージに分割。`index.py` はエントリポイントのみ。
-- Bootstrap を 5.3.3 に更新。
 - 動作要件を Python 3.9 以上に変更。
-- 内部 API `/api/start_update_check`・`/api/update_progress` を削除し、`/api/search` を追加。
+- 内部 API `/api/start_update_check`・`/api/update_progress` を削除し、`/api/search`・`/api/package_info`・
+  `/api/install`・`/api/upgrade/<name>`・`/api/uninstall/<name>`・`/api/dependents/<name>` を追加。
+- 未インストールパッケージの詳細（`/package_details`）はインストール画面のプレビューに統合。
 
 ## [1.2.0] - 2026-01-27
 

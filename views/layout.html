@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+
+
+
+{% block body %}
+{% set nav_items = [
+    ('/', 'パッケージ', 'package'),
+    ('/install', 'インストール', 'plus'),
+    ('/logs', '操作ログ', 'log'),
+    ('/settings', '設定', 'settings'),
+] %}
+<div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="メインメニュー">
+        <a class="brand" href="{{ url('/') }}">
+            <span class="brand-mark">{{ icon('package') }}</span>
+            <span>{{ app_name }}<small>pip パッケージ管理</small></span>
+        </a>
+        <nav class="nav">
+            {% for path, label, ic in nav_items %}
+            {% set active = request_path == path or (path != '/' and request_path.startswith(path)) or (path == '/' and request_path.startswith('/details')) %}
+            <a href="{{ url(path) }}"{% if active %} aria-current="page"{% endif %}>
+                {{ icon(ic) }}<span>{{ label }}</span>
+            </a>
+            {% endfor %}
+        </nav>
+        <div class="sidebar-footer">
+            <div class="user-chip">
+                <span class="avatar">{{ current_user.username[:1] }}</span>
+                <span class="truncate">{{ current_user.username }}</span>
+            </div>
+            <nav class="nav">
+                <a href="{{ url('/password_change') }}"{% if request_path == '/password_change' %} aria-current="page"{% endif %}>
+                    {{ icon('key') }}<span>パスワード変更</span>
+                </a>
+            </nav>
+            <form method="post" action="{{ url('/logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="nav-button">{{ icon('logout') }}<span>ログアウト</span></button>
+            </form>
+            <div class="sidebar-version">v{{ app_version }} · AGPL-3.0</div>
+        </div>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <button type="button" class="btn btn-ghost btn-icon" data-action="toggle-nav" aria-controls="sidebar" aria-expanded="false" aria-label="メニューを開く">
+                {{ icon('menu') }}
+            </button>
+            <a class="brand" href="{{ url('/') }}"><span class="brand-mark">{{ icon('package') }}</span>{{ app_name }}</a>
+        </header>
+
+        {% if is_demo_mode %}
+        <div class="banner" role="status">
+            {{ icon('info', 'sm') }}
+            デモモードで動作中です。表示はサンプルデータで、インストールや削除などの操作は実行されません。
+        </div>
+        {% endif %}
+
+        <main class="content" id="content">
+            {% for category, message in flashes %}
+            <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}" role="status" data-dismissible>
+                {{ icon('x-circle' if category == 'error' else 'check-circle') }}
+                <div class="alert-body">{{ message }}</div>
+                <button type="button" class="btn btn-ghost btn-icon btn-sm close" data-action="dismiss" aria-label="閉じる">{{ icon('x', 'sm') }}</button>
+            </div>
+            {% endfor %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% endblock %}

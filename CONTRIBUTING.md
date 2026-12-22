@@ -34,5 +34,7 @@ UI の確認だけならルートに `demo.flag` を作成するとデモモー�
 - 依存ライブラリは最小限に保つ（共有サーバーへの導入を容易にするため）
 - pip の実行には必ず `PipManager` を使い、ユーザー入力は `security.py` の関数で検証する
 - テンプレートにインライン JavaScript・`style` 属性を書かない（Content-Security-Policy のため）。JS は `static/js/` に置く
+- 外部 CDN を使わない。スタイルは `static/css/app.css` の CSS 変数（ライト／ダーク両対応）を使い、
+  アイコンは `views/partials/icons.html` のシンボルを `icon()` マクロ（JS では `PWA.icon()`）で参照する
 - 画面内のリンクは `url()`、静的ファイルは `static_url()` を使う（サブディレクトリ設置・CGI に対応するため）
 - 改行コードは LF

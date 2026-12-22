@@ -1,108 +1,108 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}{{ package_name }} の詳細 - {{ app_name }}{% endblock %}
+{% block title %}{{ package_name }} - {% endblock %}
 
 {% block content %}
-<div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h1 class="h4 mb-0">{{ package_name }} の詳細情報</h1>
-        <a href="{{ url('/') }}" class="btn btn-light btn-sm">パッケージ一覧に戻る</a>
+<div id="package-details" data-name="{{ package_name }}" data-version="{{ version }}"
+     data-required-by="{{ required_by|join(',') }}"{% if protected %} data-protected="true"{% endif %}>
+
+<a class="back-link" href="{{ url('/') }}">{{ icon('arrow-left', 'sm') }}パッケージ一覧</a>
+<div class="page-header">
+    <div>
+        <div class="row wrap">
+            <h1>{{ package_name }}</h1>
+            <span class="badge badge-accent version">{{ version }}</span>
+            {% if update_available %}<span class="badge badge-warning">{{ latest }} に更新可能</span>
+            {% elif latest %}<span class="badge badge-success">{{ icon('check') }}最新</span>{% endif %}
+            {% if protected %}<span class="badge" title="PipWebAdmin の動作に必要なパッケージです">{{ icon('shield') }}保護</span>{% endif %}
+        </div>
+        {% if details.get('Summary') %}<p class="subtitle">{{ details.get('Summary') }}</p>{% endif %}
     </div>
-    <div class="card-body">
-        <div class="row">
-            <div class="col-md-8">
-                <h2 class="h5 border-bottom pb-2 mb-3">基本情報</h2>
-                <table class="table">
-                    <tbody>
-                        {% for key, value in details.items() %}
-                        <tr>
-                            <th scope="row" class="w-30">{{ key }}</th>
-                            <td class="text-break">
-                                {% if value.startswith('https://') %}
-                                <a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>
-                                {% else %}{{ value }}{% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-                <a href="https://pypi.org/project/{{ package_name|urlencode }}/" target="_blank" rel="noopener noreferrer"
-                   class="small">PyPI で見る</a>
+    <div class="actions">
+        <a class="btn" href="https://pypi.org/project/{{ package_name|urlencode }}/" target="_blank" rel="noopener noreferrer">{{ icon('external') }}PyPI</a>
+        {% if update_available %}
+        <button type="button" class="btn btn-warning" data-action="upgrade">{{ icon('upgrade') }}{{ latest }} に更新</button>
+        {% endif %}
+        <button type="button" class="btn btn-danger-outline" data-action="uninstall"{% if protected %} disabled title="PipWebAdmin の動作に必要なため削除できません"{% endif %}>{{ icon('trash') }}削除</button>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="stack">
+        <div class="card">
+            <div class="card-header"><h2>パッケージ情報</h2></div>
+            <div class="card-body">
+                <dl class="kv">
+                    <dt>インストール済み</dt><dd><span class="version">{{ version }}</span></dd>
+                    <dt>最新バージョン</dt><dd>{% if latest %}<span class="version">{{ latest }}</span>{% else %}<span class="subtle">取得できませんでした</span>{% endif %}</dd>
+                    {% if details.get('Home-page') %}
+                    <dt>ホームページ</dt>
+                    <dd>{% if details.get('Home-page').startswith(('https://', 'http://')) %}<a href="{{ details.get('Home-page') }}" target="_blank" rel="noopener noreferrer">{{ details.get('Home-page') }}</a>{% else %}{{ details.get('Home-page') }}{% endif %}</dd>
+                    {% endif %}
+                    {% for key, value in extra_details %}
+                    <dt>{{ {'Author': '作者', 'Author-email': '連絡先', 'License': 'ライセンス', 'Location': 'インストール場所'}.get(key, key) }}</dt>
+                    <dd{% if key == 'Location' %} class="mono small"{% endif %}>{{ value|truncate(300) }}</dd>
+                    {% endfor %}
+                </dl>
             </div>
+        </div>
 
-            <div class="col-md-4">
-                <div class="card mb-3">
-                    <div class="card-header bg-info text-white">
-                        <h2 class="h5 mb-0">操作</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="d-grid gap-2">
-                            {% if is_installed %}
-                            <form method="post" action="{{ url('/update/' ~ (package_name|urlencode)) }}"
-                                  data-confirm="{{ package_name }} を最新バージョンにアップデートしますか？">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <button type="submit" class="btn btn-warning w-100">最新版にアップデート</button>
-                            </form>
-                            <form method="post" action="{{ url('/uninstall/' ~ (package_name|urlencode)) }}"
-                                  data-confirm="{{ package_name }} を削除してもよろしいですか？">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <button type="submit" class="btn btn-danger w-100"{% if protected %} disabled{% endif %}>削除</button>
-                            </form>
-                            {% if protected %}
-                            <div class="form-text">このパッケージは PipWebAdmin の動作に必要なため削除できません。</div>
-                            {% endif %}
-                            {% else %}
-                            <div class="alert alert-info mb-2 small">
-                                <strong>未インストールのパッケージです。</strong>
-                                {% if versions %}バージョンを選択してインストールできます。{% endif %}
-                            </div>
-                            {% if found %}
-                            <form method="post" action="{{ url('/install') }}"
-                                  data-confirm="{{ package_name }} の最新バージョンをインストールしますか？">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="hidden" name="package_name" value="{{ package_name }}">
-                                <button type="submit" class="btn btn-success w-100">最新バージョンをインストール</button>
-                            </form>
-                            {% endif %}
-                            <a href="{{ url('/install') }}" class="btn btn-secondary w-100">インストール画面に戻る</a>
-                            {% endif %}
-                        </div>
-                    </div>
+        <div class="card">
+            <div class="card-header"><h2>依存関係</h2></div>
+            <div class="card-body">
+                <h3 class="mb-1">このパッケージが使用しているもの <span class="subtle">({{ requires|length }})</span></h3>
+                {% if requires %}
+                <div class="chips mb-2">
+                    {% for r in requires %}<a class="chip" href="{{ url('/details/' ~ (r|urlencode)) }}">{{ r }}</a>{% endfor %}
                 </div>
+                {% else %}<p class="muted small">依存パッケージはありません。</p>{% endif %}
 
-                {% if versions %}
-                <div class="card">
-                    <div class="card-header bg-success text-white">
-                        <h2 class="h5 mb-0">利用可能なバージョン</h2>
-                    </div>
-                    <div class="card-body version-list">
-                        <div class="list-group">
-                            {% for version in versions %}
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                <span>
-                                    {{ version }}
-                                    {% if loop.first %}<span class="badge bg-secondary ms-1">最新</span>{% endif %}
-                                </span>
-                                {% if is_installed and version == details.get('Version') %}
-                                <span class="badge bg-primary">インストール済</span>
-                                {% else %}
-                                <form method="post" action="{{ url('/install') }}" class="d-inline"
-                                      data-confirm="{{ package_name }}=={{ version }} をインストールしますか？">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="package_name" value="{{ package_name }}=={{ version }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">
-                                        {% if is_installed %}このバージョンに変更{% else %}インストール{% endif %}
-                                    </button>
-                                </form>
-                                {% endif %}
-                            </div>
-                            {% endfor %}
-                        </div>
-                    </div>
+                <h3 class="mb-1 mt-2">このパッケージに依存しているもの <span class="subtle">({{ required_by|length }})</span></h3>
+                {% if required_by %}
+                <div class="chips">
+                    {% for r in required_by %}<a class="chip" href="{{ url('/details/' ~ (r|urlencode)) }}">{{ r }}</a>{% endfor %}
                 </div>
-                {% endif %}
+                <p class="help">削除すると、これらのパッケージが動作しなくなる可能性があります。</p>
+                {% else %}<p class="muted small mb-0">このパッケージに依存しているパッケージはありません。</p>{% endif %}
             </div>
         </div>
     </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2>バージョン</h2>
+                <p>別のバージョンへの変更（ダウングレード）もできます。</p>
+            </div>
+        </div>
+        {% if versions %}
+        {% set current_index = versions.index(version) if version in versions else -1 %}
+        <div class="version-list">
+            {% for v in versions %}
+            <div class="version-row{% if v == version %} current{% endif %}">
+                <span class="row">
+                    <span class="version">{{ v }}</span>
+                    {% if loop.first %}<span class="badge">最新</span>{% endif %}
+                </span>
+                {% if v == version %}
+                <span class="badge badge-accent">{{ icon('check') }}使用中</span>
+                {% else %}
+                <button type="button" class="btn btn-sm" data-action="install-version" data-spec="{{ package_name }}=={{ v }}">
+                    {% if current_index < 0 %}変更{% elif loop.index0 > current_index %}ダウングレード{% else %}更新{% endif %}
+                </button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card-body muted">バージョン情報を取得できませんでした。</div>
+        {% endif %}
+    </div>
 </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/details.js') }}"></script>
 {% endblock %}

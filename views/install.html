@@ -1,56 +1,135 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}パッケージのインストール - {{ app_name }}{% endblock %}
+{% block title %}パッケージを追加 - {% endblock %}
 
 {% block content %}
-<div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h1 class="h4 mb-0">新規パッケージのインストール</h1>
-        <a href="{{ url('/') }}" class="btn btn-light btn-sm">パッケージ一覧に戻る</a>
+<div class="page-header">
+    <div>
+        <h1>パッケージを追加</h1>
+        <p class="subtitle">PyPI のパッケージを検索して、内容とバージョンを確認してからインストールできます。</p>
     </div>
+</div>
+
+<div class="card">
     <div class="card-body">
-        <form method="post" action="{{ url('/install') }}" id="install-form"
-              data-confirm="パッケージをインストールします。よろしいですか？">
+        <form method="post" action="{{ url('/install') }}" id="search-form" autocomplete="off" role="search">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <div class="mb-4">
-                <label for="package_name" class="form-label">パッケージ名</label>
-                <div class="input-group">
-                    <input type="text" class="form-control" id="package_name" name="package_name"
-                           placeholder="例: requests, numpy, pandas==2.2.3" required maxlength="200"
-                           autocomplete="off" list="package-suggestions" value="{{ package_name }}">
-                    <button type="submit" class="btn btn-primary">インストール</button>
-                    <button type="button" id="view_details_btn" class="btn btn-info">パッケージ詳細</button>
+            <label class="label" for="package-query">パッケージ名</label>
+            <div class="search-hero">
+                <div class="input-icon lg">
+                    {{ icon('search') }}
+                    <input type="text" class="input input-lg" id="package-query" name="package_name"
+                           value="{{ initial_query }}" placeholder="例: requests" maxlength="200" required
+                           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+                           spellcheck="false" autocapitalize="off">
                 </div>
-                <datalist id="package-suggestions"></datalist>
-                <div class="form-text" id="suggestion-status">
-                    2文字以上入力すると PyPI のパッケージ名が候補表示されます（初回は候補リストの取得に時間がかかります）。
+                <ul class="suggestions" id="suggestions" role="listbox" aria-label="候補" hidden></ul>
+            </div>
+            <div class="examples">
+                <span>入力例:</span>
+                <button type="button" data-example="requests">requests</button>
+                <button type="button" data-example="requests==2.31.0">requests==2.31.0</button>
+                <button type="button" data-example="django>=4.2,<5">django&gt;=4.2,&lt;5</button>
+                <button type="button" data-example="uvicorn[standard]">uvicorn[standard]</button>
+            </div>
+            <noscript>
+                <div class="mt-2"><button type="submit" class="btn btn-primary">インストール</button></div>
+            </noscript>
+        </form>
+    </div>
+</div>
+
+<!-- Package preview (filled by install.js) -->
+<div class="card" id="preview" hidden>
+    <div class="card-body" id="preview-loading" hidden>
+        <div class="row muted"><span class="spinner"></span>パッケージ情報を取得しています...</div>
+    </div>
+
+    <div class="card-body" id="preview-error" hidden>
+        <div class="alert alert-danger mb-0">
+            {{ icon('x-circle') }}
+            <div class="alert-body">
+                <div class="alert-title" id="preview-error-text"></div>
+                <div class="small">パッケージ名のつづりを確認してください。PyPI 上の名前と異なる場合があります。</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="preview-content" hidden>
+        <div class="card-body">
+            <div class="preview-head">
+                <span class="preview-icon">{{ icon('package', 'lg') }}</span>
+                <div class="grow">
+                    <div class="preview-title">
+                        <h2 id="pv-name"></h2>
+                        <span class="badge badge-accent" id="pv-installed" hidden></span>
+                        <span class="badge badge-warning" id="pv-updatable" hidden>更新可能</span>
+                    </div>
+                    <p class="muted mt-1 mb-0" id="pv-summary"></p>
+                    <div class="meta-list">
+                        <span id="pv-latest">{{ icon('package', 'sm') }}<span></span></span>
+                        <span id="pv-license" hidden>{{ icon('scale', 'sm') }}<span></span></span>
+                        <span id="pv-python" hidden>{{ icon('terminal', 'sm') }}<span></span></span>
+                        <a id="pv-home" href="#" target="_blank" rel="noopener noreferrer" hidden>{{ icon('link', 'sm') }}ホームページ</a>
+                        <a id="pv-pypi" href="#" target="_blank" rel="noopener noreferrer">{{ icon('external', 'sm') }}PyPI</a>
+                    </div>
                 </div>
             </div>
-        </form>
-
-        <div class="alert alert-info">
-            <h2 class="h5">指定できる形式</h2>
-            <ul class="mb-2">
-                <li><code>requests</code> &mdash; 最新バージョン</li>
-                <li><code>requests==2.31.0</code> &mdash; バージョン指定</li>
-                <li><code>django&gt;=4.2,&lt;5</code> &mdash; 範囲指定</li>
-                <li><code>uvicorn[standard]</code> &mdash; extras 指定</li>
-            </ul>
-            <p class="mb-0 small">セキュリティのため、pip のオプション、URL、ローカルパスの指定はできません。</p>
         </div>
-
-        <div class="alert alert-warning mb-0">
-            <h2 class="h5">注意事項</h2>
-            <ul class="mb-0">
-                <li>依存関係のあるパッケージも一緒にインストールされます。</li>
-                <li>インストールには数分かかる場合があります。処理中はページを閉じないでください。</li>
-                <li>CGI環境では、サーバーの実行時間制限によって処理が中断されることがあります。</li>
-            </ul>
+        <div class="card-footer">
+            <div class="alert alert-warning" id="pv-python-warning" hidden>
+                {{ icon('alert') }}
+                <div class="alert-body small" id="pv-python-warning-text"></div>
+            </div>
+            <form id="install-form" class="install-form">
+                <div>
+                    <label class="label" for="pv-version">インストールするバージョン</label>
+                    <select class="select" id="pv-version"></select>
+                </div>
+                <button type="submit" class="btn btn-primary" id="install-btn">{{ icon('download') }}<span>インストール</span></button>
+            </form>
+            <div class="help mono" id="pv-spec-help" hidden></div>
         </div>
+    </div>
+
+    <div class="card-body" id="install-running" hidden>
+        <div class="row mb-1"><span class="spinner"></span><strong id="running-text">インストールしています...</strong><span class="subtle mono" id="running-elapsed">0:00</span></div>
+        <div class="progress indeterminate"><div></div></div>
+        <p class="small muted mt-1">依存パッケージの取得やビルドのため、数分かかることがあります。このページを閉じないでください。</p>
+    </div>
+
+    <div class="card-body" id="install-result" hidden>
+        <div class="alert mb-1" id="result-alert">
+            <svg class="icon" aria-hidden="true"><use href="#i-check-circle"></use></svg>
+            <div class="alert-body">
+                <div class="alert-title" id="result-title"></div>
+                <div class="small" id="result-text"></div>
+            </div>
+        </div>
+        <div class="row wrap">
+            <a class="btn btn-primary" id="result-details" href="#">{{ icon('info') }}詳細を見る</a>
+            <a class="btn" href="{{ url('/') }}">パッケージ一覧へ</a>
+            <button type="button" class="btn btn-ghost" id="result-output-btn">{{ icon('terminal') }}pip の出力</button>
+            <button type="button" class="btn btn-ghost" id="result-again">別のパッケージを追加</button>
+        </div>
+        <pre class="code-block mt-2" id="result-output" hidden></pre>
+    </div>
+</div>
+
+<div class="card" id="install-tips">
+    <div class="card-body">
+        <h2 class="section-title">ヒント</h2>
+        <ul class="muted mb-0">
+            <li>入力すると PyPI のパッケージ名が候補表示されます（初回は候補リストの取得に時間がかかります）。</li>
+            <li>バージョンや範囲（<code>==</code>, <code>&gt;=</code>, <code>~=</code> など）、extras（<code>[standard]</code>）も指定できます。</li>
+            <li>セキュリティのため、pip のオプション・URL・ローカルパスは指定できません。</li>
+            <li>共有サーバー（CGI）では実行時間の制限により、大きなパッケージのインストールが中断される場合があります。</li>
+        </ul>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ static_url('js/install.js') }}?v={{ app_version }}"></script>
+<script src="{{ static_url('js/install.js') }}"></script>
 {% endblock %}

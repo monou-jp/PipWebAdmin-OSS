@@ -1,40 +1,49 @@
 {% extends "base.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}ログイン - {{ app_name }}{% endblock %}
+{% block title %}ログイン - {% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-4">
-        <div class="card shadow">
-            <div class="card-header bg-primary text-white">
-                <h1 class="h4 mb-0">{{ app_name }} ログイン</h1>
+{% block body %}
+<main class="auth">
+    <div class="auth-card">
+        <div class="auth-brand">
+            <span class="brand-mark">{{ icon('package') }}</span>
+            <div>
+                <h1>{{ app_name }}</h1>
+                <p class="muted mb-0">pip パッケージ管理</p>
             </div>
+        </div>
+
+        <div class="card">
             <div class="card-body">
                 {% if error %}
-                <div class="alert alert-danger" role="alert">{{ error }}</div>
+                <div class="alert alert-danger" role="alert">
+                    {{ icon('x-circle') }}<div class="alert-body">{{ error }}</div>
+                </div>
                 {% endif %}
                 <form method="post" action="{{ url('/login') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">ユーザー名</label>
-                        <input type="text" class="form-control" id="username" name="username" autocomplete="username" required autofocus>
+                    <div class="field">
+                        <label class="label" for="username">ユーザー名</label>
+                        <input type="text" class="input" id="username" name="username" value="{{ username or '' }}"
+                               autocomplete="username" autocapitalize="off" spellcheck="false" required{% if not username %} autofocus{% endif %}>
                     </div>
-                    <div class="mb-3">
-                        <label for="password" class="form-label">パスワード</label>
-                        <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
+                    <div class="field">
+                        <label class="label" for="password">パスワード</label>
+                        <input type="password" class="input" id="password" name="password" autocomplete="current-password" required{% if username %} autofocus{% endif %}>
                     </div>
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-primary">ログイン</button>
-                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg btn-block">ログイン</button>
                 </form>
             </div>
             {% if initial_password_file %}
-            <div class="card-footer text-muted small">
-                初回ログイン: ユーザー名 <code>admin</code>、パスワードはサーバー上の
-                <code>data/initial_admin_password.txt</code> に記載されています（ログイン後に変更が必要です）。
+            <div class="card-footer">
+                <strong>初めてログインする場合</strong><br>
+                ユーザー名は <code>admin</code>、パスワードはサーバー上の
+                <code>data/initial_admin_password.txt</code> に記載されています。
             </div>
             {% endif %}
         </div>
+        <p class="auth-footer">{{ app_name }} v{{ app_version }}</p>
     </div>
-</div>
+</main>
 {% endblock %}

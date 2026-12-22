@@ -1,20 +1,22 @@
 {% extends "base.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}ログアウト - {{ app_name }}{% endblock %}
+{% block title %}ログアウト - {% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-4">
-        <div class="card shadow">
-            <div class="card-body text-center">
-                <p>ログアウトしますか？</p>
-                <form method="post" action="{{ url('/logout') }}">
+{% block body %}
+<main class="auth">
+    <div class="auth-card">
+        <div class="card">
+            <div class="card-body">
+                <h1 class="mb-1">ログアウトしますか？</h1>
+                <p class="muted">{{ current_user.username }} としてログインしています。</p>
+                <form method="post" action="{{ url('/logout') }}" class="row">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn btn-primary">ログアウト</button>
-                    <a href="{{ url('/') }}" class="btn btn-outline-secondary">キャンセル</a>
+                    <button type="submit" class="btn btn-primary">{{ icon('logout') }}ログアウト</button>
+                    <a href="{{ url('/') }}" class="btn">キャンセル</a>
                 </form>
             </div>
         </div>
     </div>
-</div>
+</main>
 {% endblock %}

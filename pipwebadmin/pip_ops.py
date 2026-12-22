@@ -8,6 +8,7 @@ before being passed as an argument.
 import json
 import logging
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -66,6 +67,23 @@ def sort_versions(versions, include_prereleases=False):
         parsed.append((pv, v))
     parsed.sort(reverse=True)
     return [v for _, v in parsed]
+
+
+def python_supported(requires_python):
+    """True/False when the running interpreter satisfies *requires_python*, None if unknown."""
+    if not requires_python:
+        return None
+    try:
+        from packaging.specifiers import InvalidSpecifier, SpecifierSet
+    except ImportError:  # pragma: no cover - depends on environment
+        try:
+            from pip._vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
+        except ImportError:
+            return None
+    try:
+        return SpecifierSet(requires_python).contains(platform.python_version(), prereleases=True)
+    except InvalidSpecifier:
+        return None
 
 
 def in_virtualenv():
@@ -366,6 +384,13 @@ DEMO_PACKAGES = [
 ]
 
 
+DEMO_REQUIRES = {
+    "flask": ["itsdangerous", "jinja2"],
+    "pandas": ["numpy"],
+    "matplotlib": ["numpy"],
+}
+
+
 class DemoPipManager(PipManager):
     """Returns sample data and never runs pip."""
 
@@ -394,7 +419,8 @@ class DemoPipManager(PipManager):
             "Name": pkg[0], "Version": pkg[1], "Summary": pkg[3],
             "Home-page": "https://pypi.org/project/{}/".format(pkg[0]),
             "License": "(demo)", "Location": "/home/demo/.local/lib/python3/site-packages",
-            "Requires": "", "Required-by": "",
+            "Requires": ", ".join(DEMO_REQUIRES.get(pkg[0], [])),
+            "Required-by": ", ".join(sorted(n for n, reqs in DEMO_REQUIRES.items() if pkg[0] in reqs)),
         }
 
     def freeze(self):

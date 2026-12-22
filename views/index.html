@@ -1,123 +1,146 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}パッケージ一覧 - {{ app_name }}{% endblock %}
+{% block title %}パッケージ - {% endblock %}
 
 {% block content %}
-<div class="card shadow mb-4">
-    <div class="card-header bg-secondary text-white">
-        <h1 class="h5 mb-0">Python環境情報</h1>
+<div class="page-header">
+    <div>
+        <h1>パッケージ</h1>
+        <p class="subtitle">この Python 環境にインストールされているパッケージを管理します。</p>
     </div>
-    <div class="card-body">
-        <div class="row small">
-            <div class="col-md-4 mb-2">
-                <div class="fw-bold">Pythonバージョン</div>
-                <div class="text-muted text-break">{{ python_info.version }}</div>
-            </div>
-            <div class="col-md-4 mb-2">
-                <div class="fw-bold">Pythonパス</div>
-                <div class="text-muted text-break">{{ python_info.path }}</div>
-            </div>
-            <div class="col-md-4 mb-2">
-                <div class="fw-bold">pipバージョン</div>
-                <div class="text-muted text-break">{{ python_info.pip_version }}</div>
-            </div>
+    <div class="actions">
+        <a class="btn" href="{{ url('/export/requirements.txt') }}" title="pip freeze の結果をダウンロード">
+            {{ icon('download') }}requirements.txt
+        </a>
+        <a class="btn btn-primary" href="{{ url('/install') }}">{{ icon('plus') }}パッケージを追加</a>
+    </div>
+</div>
+
+<div class="stats">
+    <div class="stat">
+        <span class="stat-icon">{{ icon('package') }}</span>
+        <div class="stat-text">
+            <div class="stat-value" id="stat-total">{{ total_count }}</div>
+            <div class="stat-label">インストール済み</div>
         </div>
-        <div class="small text-muted">
-            インストール先:
-            {% if python_info.virtualenv %}仮想環境（venv）
-            {% elif python_info.user_site %}ユーザーサイト（<code>--user</code>）
-            {% else %}システム全体{% endif %}
+    </div>
+    <button type="button" class="stat" data-filter-shortcut="updatable" aria-pressed="false" title="更新可能なパッケージだけを表示">
+        <span class="stat-icon warning">{{ icon('upgrade') }}</span>
+        <div class="stat-text">
+            <div class="stat-value" id="stat-updatable">{{ updatable_count }}</div>
+            <div class="stat-label">更新可能</div>
+        </div>
+    </button>
+    <div class="stat" title="{{ env.executable }}">
+        <span class="stat-icon neutral">{{ icon('terminal') }}</span>
+        <div class="stat-text">
+            <div class="stat-value small">Python {{ env.python }}</div>
+            <div class="stat-label">pip {{ env.pip }}</div>
+        </div>
+    </div>
+    <div class="stat">
+        <span class="stat-icon neutral">{{ icon('layers') }}</span>
+        <div class="stat-text">
+            <div class="stat-value small">{{ env.target }}</div>
+            <div class="stat-label">インストール先</div>
         </div>
     </div>
 </div>
 
-<div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <h2 class="h4 mb-0">インストール済みパッケージ <span class="badge bg-light text-primary">{{ total_count }}</span></h2>
-        <div class="d-flex flex-wrap gap-2">
-            {% if show_updatable %}
-            <a href="{{ url('/') }}" class="btn btn-info btn-sm">すべて表示</a>
-            {% else %}
-            <a href="{{ url('/') }}?show_updatable=true" class="btn btn-warning btn-sm">
-                更新可能のみ表示{% if updatable_count %} ({{ updatable_count }}){% endif %}
-            </a>
-            {% endif %}
-            <button id="check-updates-btn" type="button" class="btn btn-success btn-sm">アップデートを確認</button>
-            <a href="{{ url('/export/requirements.txt') }}" class="btn btn-light btn-sm">requirements.txt</a>
-            <a href="{{ url('/install') }}" class="btn btn-light btn-sm">新規インストール</a>
+<div class="card" id="packages-card" data-initial-filter="{{ initial_filter }}">
+    <div class="toolbar">
+        <div class="search input-icon">
+            {{ icon('search') }}
+            <input type="search" class="input" id="package-filter" placeholder="パッケージ名で絞り込み" autocomplete="off" aria-label="パッケージ名で絞り込み">
+            <span class="kbd" aria-hidden="true">/</span>
         </div>
+        <div class="segmented" role="group" aria-label="表示">
+            <button type="button" data-filter="all" aria-pressed="true">すべて<span class="n" data-count="all">{{ total_count }}</span></button>
+            <button type="button" data-filter="updatable" aria-pressed="false">更新可能<span class="n" data-count="updatable">{{ updatable_count }}</span></button>
+        </div>
+        <span class="spacer"></span>
+        <span class="toolbar-meta" id="last-check">
+            {% if last_check|ago %}最終確認: {{ last_check|ago }}{% else %}最新バージョンは未確認です{% endif %}
+        </span>
+        <button type="button" class="btn" id="check-updates">{{ icon('refresh') }}更新を確認</button>
+        <button type="button" class="btn btn-warning" id="upgrade-all"{% if not updatable_count %} hidden{% endif %}>
+            {{ icon('upgrade') }}すべて更新
+        </button>
     </div>
-    <div class="card-body">
-        <div id="update-progress-section" class="mb-3 d-none">
-            <div class="alert alert-info mb-0">
-                <div class="fw-bold" id="update-status-title">アップデートを確認中...</div>
-                <div class="progress my-2" role="progressbar" aria-label="アップデート確認の進捗" aria-valuemin="0" aria-valuemax="100">
-                    <div id="update-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated">0%</div>
-                </div>
-                <div id="update-status-text" class="small">準備中...</div>
-            </div>
-        </div>
 
-        {% if show_updatable %}
-        <div class="alert alert-warning">
-            {% if packages %}{{ packages|length }}個のパッケージがアップデート可能です。
-            {% else %}アップデート可能なパッケージはありません（「アップデートを確認」で最新情報を取得できます）。{% endif %}
-        </div>
-        {% endif %}
+    <div class="progress indeterminate" id="check-progress" hidden><div></div></div>
 
-        <div class="mb-3">
-            <label for="package-filter" class="visually-hidden">パッケージを絞り込み</label>
-            <input type="search" id="package-filter" class="form-control" placeholder="パッケージ名で絞り込み..." autocomplete="off">
-        </div>
-
-        <div class="table-responsive">
-            <table class="table table-striped table-hover align-middle" id="package-table">
-                <thead>
-                    <tr>
-                        <th scope="col">パッケージ名</th>
-                        <th scope="col">インストール済</th>
-                        <th scope="col">最新バージョン</th>
-                        <th scope="col" class="text-end">操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for package in packages %}
-                    <tr data-package-name="{{ package.name }}" data-package-version="{{ package.version }}"
-                        data-latest="{{ package.latest_version or '' }}">
-                        <td><a href="{{ url('/details/' ~ (package.name|urlencode)) }}">{{ package.name }}</a></td>
-                        <td>{{ package.version }}</td>
-                        <td class="version-cell">
-                            <span class="latest-version">{{ package.latest_version or '未確認' }}</span>
-                            {% if package.update_available %}<span class="badge bg-danger ms-1 update-badge">更新可能</span>{% endif %}
-                        </td>
-                        <td class="text-end text-nowrap">
-                            <a href="{{ url('/details/' ~ (package.name|urlencode)) }}" class="btn btn-sm btn-info">詳細</a>
-                            <form method="post" action="{{ url('/update/' ~ (package.name|urlencode)) }}" class="d-inline"
-                                  data-confirm="{{ package.name }} を最新バージョンにアップデートしますか？">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <button type="submit" class="btn btn-sm btn-warning">アップデート</button>
-                            </form>
-                            <form method="post" action="{{ url('/uninstall/' ~ (package.name|urlencode)) }}" class="d-inline"
-                                  data-confirm="{{ package.name }} を削除してもよろしいですか？">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <button type="submit" class="btn btn-sm btn-danger"{% if package.protected %} disabled title="PipWebAdmin の動作に必要なため削除できません"{% endif %}>削除</button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="4" class="text-center text-muted">
-                            {% if show_updatable %}アップデート可能なパッケージはありません。{% else %}インストール済みパッケージはありません。{% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    <div class="table-wrap">
+        <table class="table" id="package-table">
+            <thead>
+                <tr>
+                    <th class="col-check hide-sm"><input type="checkbox" id="select-all" aria-label="表示中のパッケージをすべて選択"></th>
+                    <th><button type="button" class="sort-btn" data-sort="name" data-dir="asc">パッケージ<span class="arrow">▲</span></button></th>
+                    <th>バージョン</th>
+                    <th class="hide-sm">最新</th>
+                    <th><button type="button" class="sort-btn" data-sort="status">状態<span class="arrow">▲</span></button></th>
+                    <th class="col-actions"><span class="sr-only">操作</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in packages %}
+                <tr data-name="{{ p.name }}" data-version="{{ p.version }}" data-latest="{{ p.latest_version or '' }}"
+                    data-updatable="{{ 'true' if p.update_available else 'false' }}"{% if p.protected %} data-protected="true"{% endif %}>
+                    <td class="col-check hide-sm"><input type="checkbox" class="row-check" aria-label="{{ p.name }} を選択"></td>
+                    <td><a class="pkg-name" href="{{ url('/details/' ~ (p.name|urlencode)) }}">{{ p.name }}</a></td>
+                    <td><span class="version" data-role="version">{{ p.version }}</span></td>
+                    <td class="hide-sm"><span class="version" data-role="latest">{% if p.latest_version %}{{ p.latest_version }}{% else %}<span class="subtle">—</span>{% endif %}</span></td>
+                    <td data-role="status">
+                        {% if p.update_available %}<span class="badge badge-warning">更新可能</span>
+                        {% elif p.latest_version %}<span class="badge badge-success">{{ icon('check') }}最新</span>
+                        {% else %}<span class="badge">未確認</span>{% endif %}
+                    </td>
+                    <td class="col-actions">
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-sm btn-warning" data-action="upgrade"{% if not p.update_available %} hidden{% endif %}>更新</button>
+                            <details class="menu">
+                                <summary class="btn btn-ghost btn-icon btn-sm" aria-label="{{ p.name }} の操作">{{ icon('more') }}</summary>
+                                <div class="menu-list" role="menu">
+                                    <a class="menu-item" role="menuitem" href="{{ url('/details/' ~ (p.name|urlencode)) }}">{{ icon('info', 'sm') }}詳細・バージョン変更</a>
+                                    <a class="menu-item" role="menuitem" href="https://pypi.org/project/{{ p.name|urlencode }}/" target="_blank" rel="noopener noreferrer">{{ icon('external', 'sm') }}PyPI で見る</a>
+                                    <button type="button" class="menu-item" role="menuitem" data-action="upgrade" data-menu-upgrade{% if p.latest_version and not p.update_available %} hidden{% endif %}>{{ icon('upgrade', 'sm') }}最新版に更新</button>
+                                    <div class="menu-sep"></div>
+                                    <button type="button" class="menu-item danger" role="menuitem" data-action="uninstall"
+                                            {% if p.protected %}disabled title="PipWebAdmin の動作に必要なため削除できません"{% endif %}>{{ icon('trash', 'sm') }}削除</button>
+                                </div>
+                            </details>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
+
+    <div class="empty" id="empty-filter" hidden>
+        {{ icon('search', 'xl') }}
+        <div class="empty-title">該当するパッケージはありません</div>
+        <div id="empty-filter-text">検索条件を変更してください。</div>
+    </div>
+    {% if not packages %}
+    <div class="empty">
+        {{ icon('package', 'xl') }}
+        <div class="empty-title">インストール済みのパッケージはありません</div>
+        <p>「パッケージを追加」から PyPI のパッケージをインストールできます。</p>
+        <a class="btn btn-primary" href="{{ url('/install') }}">{{ icon('plus') }}パッケージを追加</a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="bulkbar" id="bulkbar" hidden>
+    <span><strong id="bulk-count">0</strong> 件を選択中</span>
+    <button type="button" class="btn btn-sm" data-bulk="upgrade">{{ icon('upgrade', 'sm') }}更新</button>
+    <button type="button" class="btn btn-sm btn-danger" data-bulk="uninstall">{{ icon('trash', 'sm') }}削除</button>
+    <button type="button" class="btn btn-sm btn-ghost" data-bulk="clear">選択解除</button>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ static_url('js/index.js') }}?v={{ app_version }}"></script>
+<script src="{{ static_url('js/packages.js') }}"></script>
 {% endblock %}

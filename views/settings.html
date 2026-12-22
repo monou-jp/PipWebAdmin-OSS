@@ -1,107 +1,118 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}設定 - {{ app_name }}{% endblock %}
+{% block title %}設定 - {% endblock %}
 
-{% macro cache_status(info) %}
-{% if info.exists %}
-    {% if info.is_valid %}<span class="badge bg-success">有効</span>{% else %}<span class="badge bg-warning text-dark">期限切れ</span>{% endif %}
-{% else %}<span class="badge bg-secondary">未作成</span>{% endif %}
-{% endmacro %}
+{% macro cache_badge(info) -%}
+{% if not info.exists %}<span class="badge">未作成</span>
+{% elif info.is_valid %}<span class="badge badge-success">有効</span>
+{% else %}<span class="badge badge-warning">期限切れ</span>{% endif %}
+{%- endmacro %}
 
 {% block content %}
-<div class="card shadow mb-4">
-    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h1 class="h4 mb-0">アプリケーション設定</h1>
-        <a href="{{ url('/') }}" class="btn btn-light btn-sm">パッケージ一覧に戻る</a>
+<div class="page-header">
+    <div>
+        <h1>設定</h1>
+        <p class="subtitle">pip の動作、キャッシュ、動作環境を確認・変更します。</p>
     </div>
-    <div class="card-body">
+</div>
 
-        <section class="mb-5">
-            <h2 class="h5 border-bottom pb-2 mb-3">pip コマンド設定</h2>
-            <form method="post" action="{{ url('/settings') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" role="switch" id="use_user_flag" name="use_user_flag"
-                           {% if use_user_flag %}checked{% endif %}{% if demo_mode %} disabled{% endif %}>
-                    <label class="form-check-label" for="use_user_flag"><code>--user</code> フラグを使用する</label>
-                </div>
-                <div class="form-text mb-3">
-                    有効にすると、パッケージはユーザーのホームディレクトリにインストールされます（共有サーバーでは有効を推奨）。
-                    無効にすると、Python 環境全体にインストールされます（書き込み権限が必要です）。
+<div class="stack">
+    <form class="card" method="post" action="{{ url('/settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="card-header"><h2>インストール先</h2></div>
+        <div class="card-body">
+            <div class="switch-row">
+                <div>
+                    <label for="use_user_flag" class="label mb-0">ユーザー領域にインストールする（<code>--user</code>）</label>
+                    <div class="help">
+                        共有サーバーなど、Python 本体のフォルダに書き込めない環境では有効にしてください（推奨）。
+                        無効にすると Python 環境全体にインストールします。
+                    </div>
                     {% if in_virtualenv %}
-                    <br><strong>現在は仮想環境（venv）で動作しているため、この設定に関わらず <code>--user</code> は使用されません。</strong>
+                    <div class="help text-warning">仮想環境（venv）で動作しているため、この設定に関わらず仮想環境にインストールされます。</div>
                     {% endif %}
                 </div>
-                <button type="submit" class="btn btn-primary"{% if demo_mode %} disabled{% endif %}>設定を保存</button>
-            </form>
-        </section>
-
-        <section class="mb-5">
-            <h2 class="h5 border-bottom pb-2 mb-3">キャッシュ管理</h2>
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
-                        <tr><th scope="col">キャッシュ</th><th scope="col">状態</th><th scope="col">最終更新</th><th scope="col"></th></tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                PyPI パッケージ名リスト
-                                <div class="form-text">インストール画面の入力補完に使用します。</div>
-                            </td>
-                            <td>{{ cache_status(cache_info.pypi) }}</td>
-                            <td>{% if cache_info.pypi.exists %}{{ cache_info.pypi.age_hours }}時間前{% else %}なし{% endif %}</td>
-                            <td class="text-end">
-                                <form method="post" action="{{ url('/update_cache') }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="cache_type" value="pypi">
-                                    <button type="submit" class="btn btn-warning btn-sm"{% if demo_mode %} disabled{% endif %}>更新</button>
-                                </form>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                                パッケージバージョン情報
-                                <div class="form-text">一覧画面の「最新バージョン」表示に使用します。</div>
-                            </td>
-                            <td>{{ cache_status(cache_info.versions) }}</td>
-                            <td>
-                                {% if cache_info.versions.exists %}{{ cache_info.versions.age_hours }}時間前
-                                <span class="text-muted">（{{ cache_info.versions.count }}パッケージ）</span>
-                                {% else %}なし{% endif %}
-                            </td>
-                            <td class="text-end">
-                                <form method="post" action="{{ url('/update_cache') }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="cache_type" value="versions">
-                                    <button type="submit" class="btn btn-warning btn-sm"{% if demo_mode %} disabled{% endif %}>クリア</button>
-                                </form>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                <label class="switch">
+                    <input type="checkbox" id="use_user_flag" name="use_user_flag" role="switch"
+                           {% if use_user_flag %}checked{% endif %}{% if demo_mode %} disabled{% endif %}>
+                    <span></span>
+                </label>
             </div>
-            <div class="form-text">キャッシュの有効期間: {{ cache_expiry_hours }}時間</div>
-        </section>
+        </div>
+        <div class="card-footer row">
+            <span class="grow">現在のインストール先: <strong>{{ install_target }}</strong></span>
+            <button type="submit" class="btn btn-primary btn-sm"{% if demo_mode %} disabled{% endif %}>保存</button>
+        </div>
+    </form>
 
-        <section class="mb-4">
-            <h2 class="h5 border-bottom pb-2 mb-3">動作環境</h2>
-            <dl class="row small mb-0">
-                <dt class="col-sm-4">動作モード</dt>
-                <dd class="col-sm-8">
-                    {% if demo_mode %}<span class="badge bg-warning text-dark">デモモード</span>
-                    {% else %}<span class="badge bg-success">通常モード</span>{% endif %}
-                    <div class="form-text">デモモードはルートディレクトリの <code>demo.flag</code> ファイル、または設定 <code>demo_mode</code> で切り替えます。</div>
-                </dd>
-                <dt class="col-sm-4">データディレクトリ</dt>
-                <dd class="col-sm-8"><code>{{ data_dir }}</code></dd>
-                <dt class="col-sm-4">pip 実行タイムアウト</dt>
-                <dd class="col-sm-8">{{ pip_timeout }}秒</dd>
-                <dt class="col-sm-4">削除保護パッケージ</dt>
-                <dd class="col-sm-8">{% for p in protected_packages %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2>キャッシュ</h2>
+                <p>PyPI への問い合わせを減らすため、取得した情報を {{ cache_expiry_hours }} 時間保存します。</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>内容</th><th>状態</th><th class="hide-sm">最終更新</th><th class="col-actions"><span class="sr-only">操作</span></th></tr></thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <div class="pkg-name">PyPI パッケージ名一覧</div>
+                            <div class="small muted">インストール画面の入力候補に使用</div>
+                        </td>
+                        <td>{{ cache_badge(cache_info.pypi) }}</td>
+                        <td class="hide-sm muted">{{ cache_info.pypi.updated|ago or '—' }}</td>
+                        <td class="col-actions">
+                            <form method="post" action="{{ url('/update_cache') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="cache_type" value="pypi">
+                                <button type="submit" class="btn btn-sm" data-busy-text="更新中..."{% if demo_mode %} disabled{% endif %}>{{ icon('refresh', 'sm') }}更新</button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="pkg-name">バージョン情報</div>
+                            <div class="small muted">パッケージ一覧の「最新」表示に使用（{{ cache_info.versions.count }} パッケージ分）</div>
+                        </td>
+                        <td>{{ cache_badge(cache_info.versions) }}</td>
+                        <td class="hide-sm muted">{{ cache_info.versions.updated|ago or '—' }}</td>
+                        <td class="col-actions">
+                            <form method="post" action="{{ url('/update_cache') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="cache_type" value="versions">
+                                <button type="submit" class="btn btn-sm"{% if demo_mode %} disabled{% endif %}>{{ icon('trash', 'sm') }}クリア</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2>動作環境</h2>
+                <p>これらの値は <code>config.ini</code> または環境変数で変更できます（README を参照）。</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <dl class="kv">
+                <dt>動作モード</dt>
+                <dd>{% if demo_mode %}<span class="badge badge-warning">デモモード</span>{% else %}<span class="badge badge-success">通常モード</span>{% endif %}</dd>
+                <dt>Python</dt>
+                <dd><div>{{ python_version }}</div><div class="mono small muted">{{ python_executable }}</div></dd>
+                <dt>データディレクトリ</dt>
+                <dd class="mono small">{{ data_dir }}</dd>
+                <dt>pip のタイムアウト</dt>
+                <dd>{{ pip_timeout }} 秒</dd>
+                <dt>削除できないパッケージ</dt>
+                <dd><div class="chips">{% for p in protected_packages %}<span class="chip">{{ p }}</span>{% endfor %}</div></dd>
             </dl>
-            <div class="form-text">これらの値は <code>config.ini</code> または環境変数で変更できます（README を参照）。</div>
-        </section>
+        </div>
     </div>
 </div>
 {% endblock %}

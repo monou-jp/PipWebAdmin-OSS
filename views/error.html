@@ -1,35 +1,47 @@
-{% extends "base.html" %}
+{% extends "layout.html" if current_user else "base.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}エラー - {{ app_name }}{% endblock %}
+{% block title %}エラー - {% endblock %}
 
-{% block content %}
-<div class="card shadow border-danger">
-    <div class="card-header bg-danger text-white">
-        <h1 class="h4 mb-0">エラーが発生しました</h1>
-    </div>
+{% macro error_card() %}
+<div class="card">
     <div class="card-body">
-        <div class="alert alert-danger mb-3">{{ error }}</div>
+        <div class="alert alert-danger">
+            {{ icon('x-circle') }}
+            <div class="alert-body"><div class="alert-title">{{ error }}</div></div>
+        </div>
 
         {% if output %}
-        <h2 class="h6">pip の出力</h2>
-        <pre class="pip-output bg-dark text-light p-3 rounded">{{ output }}</pre>
+        <h2 class="mb-1">pip の出力</h2>
+        <pre class="code-block mb-2">{{ output }}</pre>
         {% endif %}
 
-        <details class="mt-3">
-            <summary>考えられる原因と対処方法</summary>
-            <ul class="mt-2">
-                <li>パッケージ名・バージョン指定の誤り（PyPI上の名前を確認してください）</li>
-                <li>ネットワーク接続の問題、またはサーバーからPyPIへのアクセス制限</li>
-                <li>依存関係の競合、ビルドに必要なコンパイラ・ライブラリの不足</li>
+        <details class="mb-2">
+            <summary class="muted">考えられる原因</summary>
+            <ul class="muted small mt-1">
+                <li>パッケージ名・バージョン指定の誤り（PyPI 上の名前を確認してください）</li>
+                <li>サーバーから PyPI へ接続できない</li>
+                <li>依存関係の競合、またはビルドに必要なコンパイラ・ライブラリの不足</li>
                 <li>書き込み権限の不足（共有サーバーでは設定画面で <code>--user</code> を有効にしてください）</li>
-                <li>処理時間の超過（大きなパッケージは <code>pip_timeout</code> の設定やCGIの実行時間制限に注意してください）</li>
+                <li>実行時間の超過（<code>pip_timeout</code> の設定やサーバーの CGI 実行時間制限）</li>
             </ul>
         </details>
 
-        <div class="d-flex gap-2 justify-content-center mt-4">
-            <a href="{{ url('/') }}" class="btn btn-primary">パッケージ一覧に戻る</a>
-            <button type="button" class="btn btn-secondary" data-action="history-back">前のページに戻る</button>
+        <div class="row">
+            <a href="{{ url('/') }}" class="btn btn-primary">パッケージ一覧へ</a>
+            <button type="button" class="btn" data-action="history-back">前のページに戻る</button>
         </div>
     </div>
 </div>
+{% endmacro %}
+
+{% block content %}
+<div class="page-header"><h1>エラーが発生しました</h1></div>
+{{ error_card() }}
+{% endblock %}
+
+{% block body %}
+{% if current_user %}{{ super() }}{% else %}
+<main class="auth"><div class="auth-card">{{ error_card() }}</div></main>
+{% endif %}
 {% endblock %}

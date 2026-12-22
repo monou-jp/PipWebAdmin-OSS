@@ -110,7 +110,7 @@ def test_password_change_validation(logged_in):
     res = logged_in.post("/password_change", {
         "csrf_token": csrf_from(page), "current_password": ADMIN_PASSWORD,
         "new_password": "short", "confirm_password": "short",
-    })
+    }, status=400)
     assert "8文字以上" in res.text
 
 
@@ -163,11 +163,10 @@ def test_invalid_package_name_in_url(logged_in):
 
 def test_details_pages(logged_in):
     res = logged_in.get("/details/requests")
-    assert "3.0.0" in res.text and "インストール済" in res.text
-    res = logged_in.get("/details/django", status=302)  # not installed -> PyPI details
-    res = res.follow()
-    assert "&lt;b&gt;fake&lt;/b&gt;" in res.text  # escaped
-    assert "最新バージョンをインストール" in res.text
+    assert "3.0.0" in res.text and "使用中" in res.text and "更新可能" in res.text
+    res = logged_in.get("/details/django", status=302)  # not installed -> install page preview
+    assert "/install?name=django" in res.location
+    assert 'value="django"' in res.follow().text
 
 
 def test_api_package_versions(logged_in):
@@ -194,9 +193,9 @@ def test_export_requirements(logged_in):
 
 def test_settings_save(logged_in):
     page = logged_in.get("/settings")
-    assert 'checked' in page.text
+    assert "checked" in page.text
     logged_in.post("/settings", {"csrf_token": csrf_from(page)}, status=302)  # switch unchecked
-    assert 'id="use_user_flag" name="use_user_flag"\n                           >' in logged_in.get("/settings").text
+    assert "checked" not in logged_in.get("/settings").text
 
 
 def test_logs_page_shows_operations(logged_in):
@@ -220,7 +219,7 @@ def test_urls_under_cgi_script_path(make_app):
     test_app.extra_environ = {"SCRIPT_NAME": "/tools/index.py"}
     res = test_app.get("/login")
     assert 'action="/tools/index.py/login"' in res.text
-    assert 'href="/tools/static/css/style.css' in res.text
+    assert 'href="/tools/static/css/app.css' in res.text
 
 
 def test_data_dir_is_protected(make_app):
@@ -239,7 +238,7 @@ def test_demo_mode_blocks_changes(make_app):
     res = test_app.get("/")
     assert "デモモード" in res.text and "django" in res.text
     page = test_app.get("/install")
-    test_app.post("/install", {"csrf_token": csrf_from(page), "package_name": "requests"}, status=500)
+    test_app.post("/install", {"csrf_token": csrf_from(page), "package_name": "requests"}, status=403)
     test_app.post("/settings", {"csrf_token": csrf_from(page), "use_user_flag": "on"}, status=403)
 
 
@@ -258,3 +257,79 @@ def test_legacy_database_is_migrated(make_app, tmp_path):
     test_app, _ = make_app(admin_password="")
     res = login(test_app, password="admin", status=302)
     assert res.location.endswith("/password_change")
+
+
+# --------------------------------------------------------------------------
+# JSON API used by the UI
+# --------------------------------------------------------------------------
+
+def _api_headers(test_app):
+    page = test_app.get("/install")
+    return {"X-CSRF-Token": csrf_from(page)}
+
+
+def test_api_install_upgrade_uninstall(logged_in):
+    headers = _api_headers(logged_in)
+    res = logged_in.post_json("/api/install", {"spec": "requests==2.31.0"}, headers=headers)
+    assert res.json["ok"] is True and res.json["name"] == "requests" and res.json["version"] == "2.0.0"
+    assert FakePip.calls[-1][-2:] == ["--", "requests==2.31.0"]
+
+    res = logged_in.post_json("/api/upgrade/requests", {}, headers=headers)
+    assert res.json["ok"] is True
+    res = logged_in.post_json("/api/uninstall/requests", {}, headers=headers)
+    assert res.json["ok"] is True
+    assert FakePip.calls[-1] == ["uninstall", "-y", "--", "requests"]
+
+
+def test_api_operations_require_csrf(logged_in):
+    logged_in.post_json("/api/install", {"spec": "requests"}, status=403)
+    logged_in.post_json("/api/uninstall/requests", {}, status=403)
+    assert FakePip.calls == []
+
+
+def test_api_operations_require_login(make_app):
+    test_app, _ = make_app()
+    res = test_app.post_json("/api/install", {"spec": "requests"}, status=401)
+    assert res.json["ok"] is False
+
+
+def test_api_rejects_invalid_input(logged_in):
+    headers = _api_headers(logged_in)
+    res = logged_in.post_json("/api/install", {"spec": "-e ."}, headers=headers, status=400)
+    assert res.json["ok"] is False
+    logged_in.post_json("/api/uninstall/bottle", {}, headers=headers, status=400)
+    logged_in.post_json("/api/upgrade/-rfoo", {}, headers=headers, status=400)
+    assert FakePip.calls == []
+
+
+def test_api_package_info(logged_in):
+    data = logged_in.get("/api/package_info?name=requests").json
+    assert data["installed_version"] == "2.0.0"
+    assert data["latest_version"] == "3.0.0"
+    assert data["update_available"] is True
+    data = logged_in.get("/api/package_info?name=django").json
+    assert data["installed_version"] is None
+    assert data["summary"] == "<b>fake</b>"  # rendered with textContent by the browser
+    logged_in.get("/api/package_info?name=-e.", status=400)
+
+
+def test_api_dependents(logged_in):
+    assert logged_in.get("/api/dependents/requests").json["required_by"] == []
+
+
+def test_all_pages_render_without_inline_scripts(logged_in):
+    for path in ["/", "/install", "/install?name=requests", "/settings", "/logs", "/password_change",
+                 "/details/requests", "/logout"]:
+        res = logged_in.get(path)
+        assert "<script>" not in res.text  # no inline scripts (CSP)
+        assert "onclick=" not in res.text and "onsubmit=" not in res.text
+        assert "style=" not in res.text
+
+
+def test_demo_mode_pages_render(make_app):
+    test_app, _ = make_app(demo_mode="true")
+    login(test_app)
+    for path in ["/", "/details/flask", "/install?name=flask", "/settings", "/logs"]:
+        test_app.get(path)
+    assert "flask" in test_app.get("/details/jinja2").text  # required-by
+    test_app.post_json("/api/install", {"spec": "requests"}, headers=_api_headers(test_app), status=403)

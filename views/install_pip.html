@@ -1,24 +1,25 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
+{% from "macros.html" import icon %}
 
-{% block title %}pip のインストール - {{ app_name }}{% endblock %}
+{% block title %}pip のインストール - {% endblock %}
 
 {% block content %}
-<div class="card shadow">
-    <div class="card-header bg-warning">
-        <h1 class="h4 mb-0">pip がインストールされていません</h1>
+<div class="page-header">
+    <div>
+        <h1>pip がインストールされていません</h1>
+        <p class="subtitle">この Python 環境で pip が見つかりませんでした。</p>
     </div>
+</div>
+
+<div class="card">
     <div class="card-body">
-        <p>このシステムを使用するには pip が必要です。以下のボタンで pip を自動的にインストールできます。</p>
-        <ol>
-            <li><a href="https://bootstrap.pypa.io/get-pip.py" target="_blank" rel="noopener noreferrer">get-pip.py</a> をダウンロード</li>
-            <li>現在の Python で get-pip.py を実行</li>
-        </ol>
-        <div class="alert alert-warning">処理には数分かかる場合があります。処理中はページを閉じないでください。</div>
+        <p>{{ app_name }} を使うには pip が必要です。下のボタンを押すと、公式の
+            <a href="https://bootstrap.pypa.io/get-pip.py" target="_blank" rel="noopener noreferrer">get-pip.py</a>
+            をダウンロードして、現在の Python に pip をインストールします。</p>
+        <p class="muted small">処理には数分かかることがあります。完了するまでページを閉じないでください。</p>
         <form method="post" action="{{ url('/install_pip') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <div class="d-grid col-md-6 mx-auto">
-                <button type="submit" class="btn btn-primary btn-lg">pip をインストール</button>
-            </div>
+            <button type="submit" class="btn btn-primary btn-lg" data-busy-text="インストールしています...">{{ icon('download') }}pip をインストール</button>
         </form>
     </div>
 </div>
