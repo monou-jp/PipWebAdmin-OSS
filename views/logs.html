@@ -11,6 +11,13 @@
     </div>
 </div>
 
+{% if is_demo_mode %}
+<div class="alert alert-info" role="status">
+    {{ icon('info') }}
+    <div class="alert-body">デモモードでは実際のログの代わりにサンプルを表示しています。</div>
+</div>
+{% endif %}
+
 <div class="card">
     <div class="toolbar">
         <div class="search input-icon">

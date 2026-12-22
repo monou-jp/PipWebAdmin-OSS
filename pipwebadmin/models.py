@@ -1,6 +1,7 @@
 """Database models (SQLite via peewee)."""
 
 import datetime
+import hashlib
 import logging
 import secrets
 import time
@@ -80,6 +81,26 @@ def init_db(config):
 
         for key, value in DEFAULT_SETTINGS.items():
             Setting.get_or_create(key=key, defaults={"value": value})
+
+
+def ensure_demo_user(config):
+    """Create/refresh the public demo account (demo mode only).
+
+    The credentials are shown on the login page, so they are not secret.
+    A cheap fingerprint avoids re-hashing the password on every CGI request.
+    """
+    marker = hashlib.sha256(
+        "{}:{}".format(config.demo_username, config.demo_password).encode("utf-8")).hexdigest()
+    with db.connection_context():
+        user = User.get_or_none(User.username == config.demo_username)
+        if user is not None and get_setting("demo_account") == marker:
+            return
+        if user is None:
+            user = User(username=config.demo_username, is_admin=True)
+        user.password_hash = generate_password_hash(config.demo_password)
+        user.must_change_password = False
+        user.save()
+        set_setting("demo_account", marker)
 
 
 def get_setting(key, default=None):

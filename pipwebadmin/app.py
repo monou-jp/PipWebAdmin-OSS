@@ -17,7 +17,7 @@ from bottle import redirect as bottle_redirect
 from . import APP_NAME, __version__
 from .config import Config
 from .models import (
-    User, clear_failed_logins, db, get_setting, init_db, is_login_locked,
+    User, clear_failed_logins, db, ensure_demo_user, get_setting, init_db, is_login_locked,
     record_failed_login, set_setting,
 )
 from .pip_ops import (
@@ -104,12 +104,27 @@ class PipWebAdminApp:
                 db.close()
 
 
+DEMO_HIDDEN = "（デモモードでは非表示）"
+
+DEMO_LOG_ENTRIES = [
+    {"time": "2026-01-01 10:05:12", "level": "INFO",
+     "message": "Package installation: requests, Result: Success, User: demo, IP: 192.0.2.10"},
+    {"time": "2026-01-01 10:03:40", "level": "WARNING",
+     "message": "Failed login for user 'admin' from IP 198.51.100.7"},
+    {"time": "2026-01-01 10:02:18", "level": "INFO",
+     "message": "Package update: numpy, Result: Success, User: demo, IP: 192.0.2.10"},
+    {"time": "2026-01-01 10:00:01", "level": "INFO", "message": "Login: demo, IP: 192.0.2.10"},
+]
+
+
 def create_app(config=None):
     """Create the WSGI application."""
     config = config or Config()
     config.ensure_data_dir()
     _setup_logging(config)
     init_db(config)
+    if config.demo_mode:
+        ensure_demo_user(config)
     config.secret_key  # generate and persist the session key on first start
 
     app = Bottle()
@@ -134,7 +149,9 @@ def create_app(config=None):
         # Under CGI the script name ends with index.py / index.cgi;
         # static files are served directly from the directory next to it.
         if script.endswith((".py", ".cgi")):
-            script = posixpath.dirname(script)
+            # rstrip: at the document root dirname() returns "/", which would
+            # otherwise produce a protocol-relative "//static/..." URL.
+            script = posixpath.dirname(script).rstrip("/")
         path = path.lstrip("/")
         # Cache busting: the file's modification time changes whenever it is updated.
         try:
@@ -262,7 +279,9 @@ def create_app(config=None):
                 if api:
                     return json_error("ログインの有効期限が切れました。再度ログインしてください。", 401)
                 redirect("/login")
-            if user.must_change_password and request.path != "/password_change":
+            # In demo mode passwords cannot be changed, so never force it.
+            if (user.must_change_password and not config.demo_mode
+                    and request.path != "/password_change"):
                 if api:
                     return json_error("パスワードの変更が必要です。", 403)
                 redirect("/password_change")
@@ -388,7 +407,8 @@ def create_app(config=None):
                 user = User.get_or_none(User.username == username)
                 if user is not None and check_password_hash(user.password_hash, password):
                     clear_failed_logins(ip)
-                    if len(password) < MIN_PASSWORD_LENGTH and not user.must_change_password:
+                    if (len(password) < MIN_PASSWORD_LENGTH and not user.must_change_password
+                            and not config.demo_mode):
                         # Weak legacy password (e.g. the old default "admin").
                         user.must_change_password = True
                         user.save()
@@ -402,13 +422,17 @@ def create_app(config=None):
                     })
                     request.environ["pwa.user"] = user
                     logger.info("Login: %s, IP: %s", user.username, ip)
-                    redirect("/password_change" if user.must_change_password else "/")
+                    must_change = user.must_change_password and not config.demo_mode
+                    redirect("/password_change" if must_change else "/")
                 record_failed_login(ip)
                 logger.warning("Failed login for user '%s' from IP %s", username[:50], ip)
                 error = "ユーザー名またはパスワードが正しくありません。"
             response.status = 401
+        demo_mode = config.demo_mode
         return render("login.html", error=error, username=username,
-                      initial_password_file=config.initial_password_file.exists())
+                      initial_password_file=not demo_mode and config.initial_password_file.exists(),
+                      demo_username=config.demo_username if demo_mode else None,
+                      demo_password=config.demo_password if demo_mode else None)
 
     @app.route("/logout", method=["GET", "POST"])
     def logout():
@@ -638,8 +662,8 @@ def create_app(config=None):
                       cache_expiry_hours=round(config.cache_expiry / 3600, 1),
                       pip_timeout=config.pip_timeout,
                       protected_packages=sorted(config.protected_packages),
-                      data_dir=str(config.data_dir),
-                      python_executable=sys.executable,
+                      data_dir=DEMO_HIDDEN if config.demo_mode else str(config.data_dir),
+                      python_executable=DEMO_HIDDEN if config.demo_mode else sys.executable,
                       python_version=sys.version)
 
     @app.route("/update_cache", method=["POST"])
@@ -671,6 +695,9 @@ def create_app(config=None):
     @login_required
     def logs_page():
         entries = []
+        if config.demo_mode:
+            # The real log contains visitors' IP addresses: never show it publicly.
+            return render("logs.html", entries=DEMO_LOG_ENTRIES)
         if config.log_file.exists():
             with open(str(config.log_file), "r", encoding="utf-8", errors="replace") as f:
                 lines = list(deque(f, maxlen=500))

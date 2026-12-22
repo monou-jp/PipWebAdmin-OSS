@@ -144,6 +144,7 @@ Passenger（`passenger_wsgi.py` で `from index import application`）や mod_ws
 | `secret_key` | 自動生成 | セッション署名鍵。未指定時は `data/secret_key` に自動生成 |
 | `admin_password` | 自動生成 | 初回 DB 作成時の admin パスワード。未指定時はランダム生成し初回変更を強制 |
 | `demo_mode` | `false` | デモモード（`demo.flag` ファイルでも有効化可能） |
+| `demo_username` / `demo_password` | `demo` / `demo` | デモモードで使うアカウント（ログイン画面に表示されます） |
 | `pip_timeout` | `300` | インストール・更新・削除のタイムアウト（秒） |
 | `pip_query_timeout` | `60` | 一覧・詳細・バージョン取得のタイムアウト（秒） |
 | `cache_expiry` | `86400` | パッケージ情報キャッシュの有効期間（秒） |
@@ -189,6 +190,10 @@ python3 index.py --reset-password
 
 ルートディレクトリに `demo.flag` という空ファイルを作成するか、`demo_mode = true` を設定するとデモモードになります。
 サンプルデータを表示し、インストール・削除・設定変更・パスワード変更などの操作はすべて拒否されます。公開デモ環境向けの機能です。
+
+- ログイン画面にデモ用アカウント（既定はユーザー名 `demo` ／ パスワード `demo`）が表示され、誰でもログインできます。
+  `demo_username` / `demo_password` で変更できます。
+- 操作ログは実際のログ（訪問者の IP アドレスを含む）の代わりにサンプルを表示し、サーバー上のパスも表示しません。
 
 ## セキュリティについて
 

@@ -35,6 +35,13 @@
                     <button type="submit" class="btn btn-primary btn-lg btn-block">ログイン</button>
                 </form>
             </div>
+            {% if demo_username %}
+            <div class="card-footer">
+                <strong>デモ用アカウント</strong><br>
+                ユーザー名 <code>{{ demo_username }}</code> ／ パスワード <code>{{ demo_password }}</code><br>
+                <span class="small muted">デモモードではパッケージの変更は行われません。</span>
+            </div>
+            {% endif %}
             {% if initial_password_file %}
             <div class="card-footer">
                 <strong>初めてログインする場合</strong><br>

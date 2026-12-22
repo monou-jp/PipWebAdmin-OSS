@@ -222,6 +222,16 @@ def test_urls_under_cgi_script_path(make_app):
     assert 'href="/tools/static/css/app.css' in res.text
 
 
+def test_urls_under_cgi_at_document_root(make_app):
+    test_app, _ = make_app()
+    test_app.extra_environ = {"SCRIPT_NAME": "/index.py"}
+    res = test_app.get("/login")
+    assert 'action="/index.py/login"' in res.text
+    assert 'href="/static/css/app.css' in res.text
+    assert 'src="/static/js/app.js' in res.text
+    assert '"//' not in res.text
+
+
 def test_data_dir_is_protected(make_app):
     _, config = make_app()
     assert "denied" in (config.data_dir / ".htaccess").read_text(encoding="utf-8")
@@ -324,6 +334,33 @@ def test_all_pages_render_without_inline_scripts(logged_in):
         assert "<script>" not in res.text  # no inline scripts (CSP)
         assert "onclick=" not in res.text and "onsubmit=" not in res.text
         assert "style=" not in res.text
+
+
+def test_demo_login_is_shown_and_works(make_app):
+    test_app, _ = make_app(demo_mode="true")
+    page = test_app.get("/login")
+    assert "<code>demo</code>" in page.text
+    assert "initial_admin_password" not in page.text
+    res = login(test_app, "demo", "demo")
+    # Short password, but no forced (and impossible) password change in demo mode.
+    assert res.headers["Location"].endswith("/")
+    assert test_app.get("/").status_int == 200
+
+
+def test_demo_mode_hides_real_logs_and_paths(make_app):
+    test_app, config = make_app(demo_mode="true")
+    login(test_app, "demo", "demo")
+    config.log_file.write_text("2026-01-01 00:00:00,000 - INFO - Login: x, IP: 203.0.113.99\n", encoding="utf-8")
+    assert "203.0.113.99" not in test_app.get("/logs").text
+    settings = test_app.get("/settings").text
+    assert str(config.data_dir) not in settings
+
+
+def test_demo_password_follows_config(make_app):
+    make_app(demo_mode="true")
+    test_app, _ = make_app(demo_mode="true", demo_password="other-pass")
+    assert login(test_app, "demo", "demo").status_int == 401
+    assert login(test_app, "demo", "other-pass").status_int in (302, 303)
 
 
 def test_demo_mode_pages_render(make_app):

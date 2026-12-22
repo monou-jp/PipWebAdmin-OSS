@@ -24,6 +24,8 @@ DEFAULTS = {
     "secret_key": "",
     "admin_password": "",
     "demo_mode": "false",
+    "demo_username": "demo",
+    "demo_password": "demo",
     "pip_timeout": "300",
     "pip_query_timeout": "60",
     "cache_expiry": "86400",
@@ -98,6 +100,8 @@ class Config:
         self.demo_flag_file = self.root / "demo.flag"
 
         self._demo_mode = _to_bool(values["demo_mode"])
+        self.demo_username = values["demo_username"].strip() or "demo"
+        self.demo_password = values["demo_password"] or "demo"
         self.pip_timeout = int(values["pip_timeout"])
         self.pip_query_timeout = int(values["pip_query_timeout"])
         self.cache_expiry = int(values["cache_expiry"])
